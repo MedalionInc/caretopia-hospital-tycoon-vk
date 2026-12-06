@@ -58,10 +58,11 @@
     fr:{loading:'Chargement',urgentRoutes:['Urgence : conduisez le patient à « {room} » !','Il faut vite rejoindre « {room} » !','Conduisez le patient à « {room} » !'],missedUrgent:'Je ne suis pas arrivé à temps…',products:'PRODUITS {current}/{max}',treatmentsCount:'{count} soins',coinsCount:'{count} pièces',dailyTitle:'Récompense quotidienne',dailySubtitle:'Revenez chaque jour pour de meilleures récompenses !',dailyClaimHint:'Touchez la récompense du jour',day:'Jour',free:'GRATUIT'}
   };
   for(const [code,text] of Object.entries(runtimeText))Object.assign(packs[code],text);
-  // English is the mandatory default/fallback for portals. The platform
-  // adapter writes a supported host locale before gameplay starts; an absent
-  // or unknown locale must never silently fall back to Russian.
-  let language='en';try{const saved=localStorage.getItem('hospital-language');language=packs[saved]?saved:'en'}catch(_){}
+  // Portals default to English unless their build explicitly selects another
+  // supported first-launch language (VK uses Russian). A saved user choice
+  // always wins over the build default.
+  const defaultLanguage=packs[window.HOSPITAL_DEFAULT_LANGUAGE]?window.HOSPITAL_DEFAULT_LANGUAGE:'en';
+  let language=defaultLanguage;try{const saved=localStorage.getItem('hospital-language');language=packs[saved]?saved:defaultLanguage}catch(_){}
   const lookup=(pack,key)=>key.split('.').reduce((value,part)=>value?.[part],pack);
   window.t=(key,fallback='')=>lookup(packs[language]||en,key)??lookup(en,key)??fallback??key;
   window.tf=(key,params={},fallback='')=>String(window.t(key,fallback)).replace(/\{(\w+)\}/g,(_,name)=>params[name]??`{${name}}`);
