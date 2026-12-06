@@ -9,8 +9,10 @@ function positionScaledWorldBadge(element,x,y){
 // ── RENDERER ──────────────────────────────────────────────────────────────────
 const androidApp=window.HospitalPlatform?.kind==='android';
 const nativeMobileApp=androidApp||window.HospitalPlatform?.kind==='ios';
+const coarseMobileInput=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
+const vkMobileWeb=window.HospitalPlatform?.kind==='vk'&&coarseMobileInput;
 const renderer = new THREE.WebGLRenderer({
-  antialias:nativeMobileApp||!matchMedia('(pointer: coarse)').matches,
+  antialias:nativeMobileApp||vkMobileWeb||!matchMedia('(pointer: coarse)').matches,
   powerPreference:'high-performance',
   stencil:false,
   desynchronized:nativeMobileApp
@@ -25,9 +27,9 @@ const mobilePerformanceMode = window.HospitalPlatform?.kind==='crazygames'
 // Native apps target the display refresh rate instead of inheriting the
 // browser build's 30 FPS cap. Start at a balanced resolution and raise it only
 // after the device proves it can sustain a smooth frame rate.
-const maxRenderPixelRatio = Math.min(devicePixelRatio, nativeMobileApp ? 1.45 : (mobilePerformanceMode ? 1.08 : 1.35));
-const minRenderPixelRatio = maxRenderPixelRatio * .55;
-let adaptivePixelRatio = nativeMobileApp?Math.min(maxRenderPixelRatio,1.15):maxRenderPixelRatio;
+const maxRenderPixelRatio = Math.min(devicePixelRatio, vkMobileWeb ? 2 : (nativeMobileApp ? 1.45 : (mobilePerformanceMode ? 1.08 : 1.35)));
+const minRenderPixelRatio = vkMobileWeb ? Math.min(maxRenderPixelRatio,1) : maxRenderPixelRatio * .55;
+let adaptivePixelRatio = vkMobileWeb?maxRenderPixelRatio:(nativeMobileApp?Math.min(maxRenderPixelRatio,1.15):maxRenderPixelRatio);
 const desktopPhysicalResolution = !nativeMobileApp && !mobilePerformanceMode;
 function syncRenderResolution(){
   // Browser zoom changes both CSS viewport size and DPR. Their product is
@@ -8126,14 +8128,17 @@ function frame() {
     // resolution only when needed and keep a wide hysteresis to avoid pulsing.
     const activePixelRatioCeiling = maxRenderPixelRatio;
     let nextRatio = Math.min(adaptivePixelRatio, activePixelRatioCeiling);
-    const qualityDropFps=54;
-    const qualityRaiseFps=58;
+    const qualityDropFps=vkMobileWeb?40:54;
+    const qualityRaiseFps=vkMobileWeb?48:58;
     if(measuredFps < qualityDropFps){
       stableQualityTime=0;
-      nextRatio=Math.max(minRenderPixelRatio,adaptivePixelRatio-maxRenderPixelRatio*(measuredFps<40?.10:.05));
+      const dropStep=vkMobileWeb?(measuredFps<30?.12:.06):(measuredFps<40?.10:.05);
+      nextRatio=Math.max(minRenderPixelRatio,adaptivePixelRatio-maxRenderPixelRatio*dropStep);
     }else if(measuredFps > qualityRaiseFps){
       stableQualityTime+=fpsTime;
-      if(stableQualityTime>=8){nextRatio=Math.min(activePixelRatioCeiling,adaptivePixelRatio+maxRenderPixelRatio*.025);stableQualityTime=0;}
+      const recoveryDelay=vkMobileWeb?4:8;
+      const recoveryStep=vkMobileWeb?.04:.025;
+      if(stableQualityTime>=recoveryDelay){nextRatio=Math.min(activePixelRatioCeiling,adaptivePixelRatio+maxRenderPixelRatio*recoveryStep);stableQualityTime=0;}
     }else stableQualityTime=0;
     if (Math.abs(nextRatio - adaptivePixelRatio) > .001) {
       adaptivePixelRatio = nextRatio;
