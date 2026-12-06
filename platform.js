@@ -356,9 +356,13 @@
     vkBridge=window.vkBridge;
     if(!vkBridge){storageReady=true;console.warn('[VK Games] VK Bridge is unavailable');return false;}
     initializing=(async()=>{try{
-      await vkBridge.send('VKWebAppInit');
+      const withTimeout=(promise,label,timeout=5000)=>Promise.race([
+        Promise.resolve(promise),
+        new Promise((_,reject)=>setTimeout(()=>reject(new Error(`${label} timed out`)),timeout))
+      ]);
+      await withTimeout(vkBridge.send('VKWebAppInit'),'VKWebAppInit');
       ready=true;
-      await restoreVkStorage();
+      await withTimeout(restoreVkStorage(),'VK storage restore',7000);
       const params=new URLSearchParams(location.search);
       const savedLanguage=storageCache.get('hospital-language');
       const launchLanguage=savedLanguage?normalizeLanguage(savedLanguage):normalizeLanguage(params.get('vk_language')||'ru');
