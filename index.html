@@ -1,0 +1,942 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no"><base href="./"><title>Caretopia: Hospital Tycoon</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#dae8e7;font-family:'Nunito',system-ui,sans-serif;touch-action:none;overscroll-behavior:none}
+canvas{display:block}
+
+/* Loading screen */
+#loading-screen{position:fixed;inset:0;z-index:100000;overflow:hidden;background:#f8d5bd;opacity:1;visibility:visible;transition:opacity .48s ease,visibility 0s linear .48s}
+#loading-screen.is-complete{opacity:0;visibility:hidden;pointer-events:none}
+#loading-screen::before{content:'';position:absolute;inset:-26px;background:url('Textures/ui/loading/CaretopiaLoading-v1.webp') center/cover no-repeat;filter:blur(22px) saturate(.82);transform:scale(1.08);opacity:.58}
+.loading-art{position:absolute;inset:0;background:url('Textures/ui/loading/CaretopiaLoading-v1.webp') center/cover no-repeat}
+.loading-footer{position:absolute;z-index:2;left:50%;bottom:max(5.5vh,calc(24px + env(safe-area-inset-bottom)));width:min(430px,78vw);transform:translateX(-50%);display:grid;gap:10px;text-align:center;color:#174c61;text-shadow:0 1px 0 rgba(255,255,255,.86)}
+.loading-label{font:800 clamp(15px,4vw,22px) 'Nunito',system-ui,sans-serif;letter-spacing:.025em}
+.loading-track{height:15px;padding:3px;border-radius:999px;background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.94);box-shadow:0 5px 18px rgba(54,119,130,.24),inset 0 1px 2px rgba(31,89,105,.16);overflow:hidden}
+.loading-fill{width:4%;height:100%;border-radius:999px;background:linear-gradient(90deg,#17c8cf,#079ab5);box-shadow:0 0 10px rgba(11,180,196,.5);transition:width .22s ease-out}
+@media (orientation:landscape){.loading-art{background-image:url('Textures/ui/loading/CaretopiaLoading-landscape.webp');background-size:cover;background-position:center;background-repeat:no-repeat}.loading-footer{bottom:max(3.5vh,calc(12px + env(safe-area-inset-bottom)));width:min(440px,48vw)}}
+
+/* ── Карточки зон — стекло ── */
+#zone-cards{position:fixed;inset:0;pointer-events:none;z-index:22}
+.zcard{
+  position:absolute;
+  transform:translate(-50%,calc(-100% - 14px)) scale(.66);
+  transform-origin:50% 100%;
+  will-change:left,top,opacity;
+  width:100px;
+  border-radius:20px;
+  background:rgba(210,228,255,.38);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  border:1.5px solid rgba(255,255,255,.7);
+  box-shadow:0 8px 32px rgba(30,60,140,.2),inset 0 1px 0 rgba(255,255,255,.6);
+  opacity:0;transition:opacity .22s,transform .22s;
+  pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;
+  padding:12px 10px 13px;gap:5px;
+  font-family:'Nunito',sans-serif;
+}
+.zcard.vis{
+  opacity:1;
+  transform:translate(-50%,calc(-100% - 14px)) scale(.8)!important;
+  transform-origin:50% 100%;
+}
+/* стеклянная стрелка снизу */
+.zcard::after{
+  content:'';position:absolute;
+  bottom:-8px;left:50%;transform:translateX(-50%);
+  border:8px solid transparent;
+  border-top-color:rgba(210,228,255,.55);
+  border-bottom:0;
+}
+.zcard .zc-ico{
+  width:54px;height:54px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:28px;line-height:1;
+}
+.zcard .zc-ico-img{
+  width:54px;height:54px;display:block;
+  object-fit:contain;
+  filter:drop-shadow(0 3px 4px rgba(26,67,89,.16));
+  user-select:none;-webkit-user-drag:none;
+}
+.zcard .zc-name{
+  font-size:12px;font-weight:800;
+  color:#162350;
+  text-align:center;letter-spacing:.01em;
+  text-shadow:0 1px 3px rgba(255,255,255,.7);
+}
+.zcard .zc-level{font-size:10px;font-weight:800;color:#39718a;letter-spacing:.08em;margin-top:-3px}
+.zcard .zc-stock{font-size:10px;font-weight:900;color:#9a6b22;letter-spacing:.04em;margin-top:1px}
+.zcard .zc-cost{
+  display:flex;align-items:center;gap:5px;
+  background:rgba(255,255,255,.55);
+  border:1px solid rgba(255,255,255,.85);
+  border-radius:14px;
+  padding:5px 10px;
+}
+.zcard .zc-coin{width:18px;height:18px;flex-shrink:0}
+.zcard .zc-num{
+  font-size:19px;font-weight:900;
+  color:#1a202c;
+  font-variant-numeric:tabular-nums;line-height:1;
+}
+.zcard .zc-cost[data-digits="3"] .zc-num{font-size:17px}.zcard .zc-cost[data-digits="4"] .zc-num{font-size:15px}.zcard .zc-cost[data-digits="5"] .zc-num,.zcard .zc-cost[data-digits="6"] .zc-num{font-size:13px}
+#orientation-lock{position:fixed;inset:0;z-index:10000;display:none;place-items:center;padding:28px;background:linear-gradient(160deg,#dff8fb,#a9e8ef);color:#16465f;text-align:center;font:1000 20px/1.25 'Nunito',sans-serif}
+#orientation-lock::before{content:'↻';display:block;margin:0 auto 14px;width:74px;height:74px;border:4px solid #fff;border-radius:22px;background:#16b9cb;color:#fff;font-size:48px;line-height:66px;box-shadow:0 7px 16px rgba(19,91,111,.24)}
+@media (orientation:landscape) and (pointer:coarse){#orientation-lock{display:grid}}
+
+/* ── Кольцевой прогресс-бар (иконка в центре, кольцо заполняется) ── */
+#zone-progs{position:fixed;inset:0;pointer-events:none;z-index:20}
+.zprog{
+  position:absolute;
+  width:82px;height:82px;
+  border-radius:50%;
+  transform:translate(-50%,-50%);
+  display:none;
+  background:transparent;
+  filter:drop-shadow(0 4px 7px rgba(25,58,78,.20));
+}
+.zprog .zp-petal{
+  position:absolute;inset:0;width:82px;height:82px;overflow:visible;
+  transform:scale(.92);transform-origin:50% 50%;
+}
+.zprog .zp-petal.q0{clip-path:polygon(0 0,50% 0,50% 50%,0 50%)}
+.zprog .zp-petal.q1{clip-path:polygon(50% 0,100% 0,100% 50%,50% 50%)}
+.zprog .zp-petal.q2{clip-path:polygon(50% 50%,100% 50%,100% 100%,50% 100%)}
+.zprog .zp-petal.q3{clip-path:polygon(0 50%,50% 50%,50% 100%,0 100%)}
+.zprog .zp-petal-base,.zprog .zp-petal-fillcanvas{
+  position:absolute;inset:0;width:82px;height:82px;display:block;object-fit:contain;
+}
+.zprog .zp-petal.pop{animation:zp-petal-pop .34s cubic-bezier(.2,.9,.3,1.35)}
+@keyframes zp-petal-pop{
+  0%,100%{transform:scale(.92)}
+  45%{transform:scale(1.07)}
+}
+.zprog .zp-center.icon-pop .zp-ico{animation:zp-icon-pop .32s cubic-bezier(.2,.85,.3,1.25)}
+@keyframes zp-icon-pop{
+  0%,100%{transform:scale(1) rotate(0deg)}
+  45%{transform:scale(1.10) rotate(-3deg)}
+  72%{transform:scale(.98) rotate(1deg)}
+}
+/* The lower center remains independent so it can receive its own design next. */
+.zprog .zp-center{
+  position:absolute;inset:20px;border-radius:50%;
+  background:transparent;
+  display:flex;align-items:center;justify-content:center;
+  overflow:visible;
+  box-shadow:none;
+}
+/* иконка */
+.zprog .zp-ico{
+  width:42px;height:42px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;line-height:1;
+}
+.zprog .zp-ico-img{
+  width:42px;height:42px;display:block;object-fit:contain;
+  filter:drop-shadow(0 2px 2px rgba(25,70,93,.14));
+  user-select:none;-webkit-user-drag:none;
+}
+.zprog.surgery-treatment-progress .zp-ico{font-size:27px}
+.zprog.surgery-treatment-progress .zp-ico-img{width:49px;height:49px}
+
+/* Short character dialogue. Dark, saturated cards remain readable against
+   white hospital walls and pale floors; text-only bubbles keep the scene calm. */
+#speech-layer{position:fixed;inset:0;pointer-events:none;z-index:28;overflow:hidden}
+.speech-bubble{
+  --bubble:rgba(28,34,43,.91);--edge:rgba(255,255,255,.22);
+  position:absolute;max-width:min(230px,68vw);padding:6px 10px 7px;
+  transform:translate(-50%,-100%);border:1px solid var(--edge);border-radius:9px;
+  background:var(--bubble);backdrop-filter:blur(5px);box-shadow:0 3px 10px rgba(13,20,34,.24);
+  color:#fff;font:800 12px/1.18 'Nunito',sans-serif;text-align:center;
+  white-space:normal;animation:speech-in .22s cubic-bezier(.34,1.56,.64,1);
+}
+.speech-bubble::after{content:'';position:absolute;left:50%;bottom:-4px;width:7px;height:7px;transform:translateX(-50%) rotate(45deg);background:var(--bubble);border-right:1px solid var(--edge);border-bottom:1px solid var(--edge)}
+.speech-bubble.doctor{--bubble:rgba(25,48,63,.92);--edge:rgba(99,215,231,.42)}
+.speech-bubble.patient{--bubble:rgba(43,35,50,.92);--edge:rgba(255,121,183,.38)}
+.speech-bubble.reception{--bubble:rgba(43,48,53,.92);--edge:rgba(255,209,102,.40)}
+.speech-bubble.bakery{--bubble:rgba(82,55,35,.94);--edge:rgba(255,196,94,.55)}
+.speech-bubble.urgent{--bubble:rgba(104,29,52,.94);--edge:rgba(255,121,160,.58)}
+.speech-bubble.out{animation:speech-out .26s ease-in forwards}
+.speech-bubble.distance-lod{backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 2px 5px rgba(13,20,34,.16)}
+@keyframes speech-in{from{opacity:0;transform:translate(-50%,calc(-100% + 10px)) scale(.84)}to{opacity:1;transform:translate(-50%,-100%) scale(1)}}
+@keyframes speech-out{from{opacity:1;transform:translate(-50%,-100%) scale(1)}to{opacity:0;transform:translate(-50%,-100%) scale(.92)}}
+/* Compact empty-stock emblem.  It sits over the buffet title, then docks to
+   the screen edge as a directional marker when the buffet is off-camera. */
+#bakery-stock-alert{
+  position:fixed;z-index:25;display:none;pointer-events:none;
+  width:82px;height:82px;
+  filter:drop-shadow(0 7px 8px rgba(14,32,65,.28));
+  align-items:center;justify-content:center;
+}
+#bakery-stock-alert .bsa-crate{width:82px;height:82px;display:block;object-fit:contain}
+#bakery-stock-alert .bsa-distance,.emergency-destination-marker .edm-distance,.ed-distance{position:absolute;left:50%;top:calc(100% - 5px);transform:translateX(-50%);white-space:nowrap;padding:3px 8px;border-radius:10px;background:rgba(31,55,70,.86);color:#fff;font:900 12px 'Nunito',sans-serif;box-shadow:0 3px 8px rgba(10,25,35,.2)}
+#bakery-stock-alert.edge,.emergency-destination-marker.edge,#emergency-deadline:not(.world){animation:marker-gentle-float 1.25s ease-in-out infinite alternate}
+@keyframes marker-gentle-float{from{margin-top:-3px}to{margin-top:3px}}
+
+/* ── Main landscape HUD ── */
+#hud-primary{position:fixed;left:20px;top:17px;z-index:31;display:grid;grid-template-columns:112px auto;grid-template-rows:56px auto;column-gap:8px;align-items:start;font-family:'Nunito',sans-serif;pointer-events:none}
+#btn-profile{position:relative;grid-row:1/3;width:108px;height:108px;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer;pointer-events:auto;filter:drop-shadow(0 7px 8px rgba(17,65,85,.25));transition:transform .18s}
+#btn-profile:hover{transform:scale(1.045)}
+.hud-profile-ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#16d1df calc(var(--profile-progress,0)*1turn),#fff 0);box-shadow:0 0 0 3px rgba(4,142,171,.5),inset 0 0 0 2px rgba(255,255,255,.8)}
+.hud-profile-ring::before{content:'';position:absolute;inset:8px;border-radius:50%;background:linear-gradient(145deg,#bff5fb,#e9fbff);box-shadow:inset 0 0 0 3px #fff}
+.hud-profile-avatar{position:absolute;z-index:1;inset:10px;width:88px;height:88px;border-radius:50%;object-fit:cover;object-position:50% 24%;transform:scale(1.04);clip-path:circle(47% at 50% 50%)}
+.hud-profile-level{position:absolute;z-index:3;right:-1px;bottom:1px;display:grid;place-items:center;width:36px;height:36px;border:4px solid #fff;border-radius:50%;background:#e8fbff;color:#154c73;font-size:17px;font-weight:1000;box-shadow:0 3px 7px rgba(18,76,108,.25)}
+#hud-coins{grid-column:2;display:flex;align-items:center;gap:7px;width:max-content;min-width:128px;height:46px;box-sizing:border-box;padding:5px 16px 5px 7px;border:2px solid #18c7df;border-radius:24px;background:linear-gradient(180deg,#087d9b,#07546f);box-shadow:0 4px 0 rgba(0,66,88,.22),0 7px 14px rgba(12,54,71,.18);pointer-events:none;user-select:none}
+#hud-coins .hc-coin{width:34px;height:34px;display:block;object-fit:contain;filter:drop-shadow(0 2px 2px rgba(82,47,0,.3))}
+#hud-coins .hc-num{color:#fff4a0;font:1000 21px/1 'Nunito',sans-serif;letter-spacing:.4px;text-shadow:0 2px 0 rgba(63,52,0,.28)}
+#hud-tasks{grid-column:1/3;margin-top:12px;width:350px;pointer-events:auto}
+#btn-tasks{height:48px;padding:0 18px 0 11px;border:2px solid #25d4e5;border-radius:24px;background:linear-gradient(180deg,#0f9eb5,#08738e);box-shadow:0 4px 0 rgba(0,83,105,.2),0 7px 15px rgba(15,65,83,.18);color:#fff;display:flex;align-items:center;gap:10px;cursor:pointer;font:1000 18px/1 'Nunito',sans-serif;text-transform:uppercase;text-shadow:0 2px 0 rgba(0,73,93,.4)}
+#btn-tasks img{width:36px;height:36px;object-fit:contain;filter:drop-shadow(0 2px 2px rgba(0,54,74,.22))}
+.task-chevron{margin-left:auto;font-size:18px;transition:transform .22s}.collapsed .task-chevron{transform:rotate(180deg)}
+#task-list-card{position:relative;margin-top:9px;width:350px;min-height:104px;box-sizing:border-box;padding:16px 18px 13px 91px;border:2px solid rgba(64,196,217,.7);border-radius:20px;background:linear-gradient(145deg,rgba(247,253,255,.97),rgba(220,244,249,.97));box-shadow:0 8px 19px rgba(13,63,83,.2);color:#123c5a;transform-origin:top;transition:opacity .18s,transform .22s}
+.collapsed #task-list-card{opacity:0;transform:translateY(-5px) scaleY(.9);pointer-events:none}
+.task-card-icon{position:absolute;left:18px;top:17px;width:57px;height:57px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(145deg,#dffaff,#a8edf2);font-size:31px;box-shadow:inset 0 0 0 2px #fff,0 4px 8px rgba(26,111,133,.15)}
+#task-list-text{min-height:42px;font-size:17px;font-weight:1000;line-height:1.18}
+.task-card-progress{height:24px;margin-top:7px;border-radius:14px;background:#aee8ed;color:#153f5c;text-align:center;font-size:16px;font-weight:1000;line-height:24px}
+#hud-tasks.no-task #task-list-card{display:none}
+#hud-tasks.no-task .task-chevron{opacity:.38}
+#emergency-deadline{
+  --urgent-arrow-angle:0deg;position:fixed;left:50%;top:50%;z-index:45;
+  display:flex;flex-direction:column;align-items:center;gap:5px;
+  transform:translate(-50%,-50%) scale(.9);opacity:0;pointer-events:none;
+  color:#fff;font-family:'Nunito',sans-serif;transition:opacity .18s,transform .22s cubic-bezier(.2,.85,.25,1.15);
+}
+#emergency-deadline.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.ed-marker{position:relative;display:grid;place-items:center;width:78px;height:78px;filter:drop-shadow(0 7px 9px rgba(85,13,38,.32))}
+.ed-marker-img{width:78px;height:78px;display:block;object-fit:contain}
+.ed-pointer{display:none}
+.ed-time{min-width:36px;padding:5px 10px;border:1.5px solid rgba(255,255,255,.88);border-radius:12px;background:rgba(92,25,50,.92);box-shadow:0 4px 11px rgba(38,8,23,.28);font-size:17px;font-weight:1000;line-height:1;text-align:center;font-variant-numeric:tabular-nums}
+#emergency-deadline.critical .ed-time{background:#c72e4f;animation:urgent-time-jitter .18s ease-in-out infinite alternate;box-shadow:0 0 0 3px rgba(255,75,111,.18),0 5px 14px rgba(91,9,34,.38)}
+@keyframes urgent-time-jitter{from{transform:translate(-1px,0) scale(1)}to{transform:translate(1px,-1px) scale(1.06)}}
+#emergency-deadline.world{gap:0;transform:translate(-50%,-55%) scale(1)}
+#emergency-deadline.world .ed-marker{display:none}
+#emergency-deadline.world .ed-distance{display:none}
+#emergency-deadline.world .ed-time{background:rgba(116,25,54,.94);border-color:#ffd7e4;box-shadow:0 4px 13px rgba(72,8,31,.35)}
+#emergency-deadline.target .ed-pointer{display:none}
+
+.emergency-destination-marker{--destination-angle:0deg;position:fixed;z-index:34;display:none;pointer-events:none;width:55px;height:55px;transform:translate(-50%,-50%);filter:drop-shadow(0 5px 7px rgba(64,10,36,.28))}
+.emergency-destination-marker.show{display:block}
+.emergency-destination-marker img{width:55px;height:55px;display:block;object-fit:contain}
+@keyframes marker-arrow-pulse{from{transform:translate(-3px,-50%);opacity:.82}to{transform:translate(3px,-50%);opacity:1}}
+#profile-panel{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(6,15,27,.66);backdrop-filter:blur(8px)}#profile-panel.open{display:flex}
+.profile-card{width:min(470px,94vw);max-height:88vh;overflow:auto;border:1.5px solid rgba(255,255,255,.42);border-radius:22px;padding:19px;background:linear-gradient(150deg,#edf9ff,#d6e9fa);box-shadow:0 20px 60px rgba(0,0,0,.4);color:#173250}
+.profile-head{display:flex;align-items:center;gap:14px;margin-bottom:16px}.profile-avatar{width:78px;height:78px;object-fit:cover;object-position:50% 22%;border:4px solid #22cbdb;border-radius:50%;background:linear-gradient(135deg,#b8f4f7,#e9fbff);box-shadow:0 0 0 4px rgba(35,202,219,.15)}.profile-title{font-size:22px;font-weight:900}.profile-level{margin-top:3px;font-size:14px;font-weight:800;color:#40739b}.profile-xp{margin-top:8px;font-size:11px;font-weight:800}.profile-xpbar{height:10px;margin-top:5px;overflow:hidden;border-radius:9px;background:#bfd5e6}.profile-xpfill{height:100%;width:0;background:linear-gradient(90deg,#18c9df,#72ead6);transition:width .2s}.profile-section{margin:7px 0 8px;font-size:11px;font-weight:900;letter-spacing:.1em;color:#4d7896}.profile-bonuses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.profile-bonus{padding:10px;border:1px solid rgba(77,120,150,.18);border-radius:14px;background:rgba(255,255,255,.64)}.profile-bonus.off{opacity:.52}.profile-bonus-top{display:flex;align-items:center;gap:8px;font-weight:900;font-size:12px}.profile-bonus-icon{width:39px;height:39px;flex:0 0 39px;object-fit:contain}.profile-bonus-desc{margin-top:5px;font-size:11px;font-weight:800;color:#49728f}.profile-close{width:100%;margin-top:15px;padding:11px;border:0;border-radius:12px;background:#258fc9;color:#fff;font:800 14px 'Nunito',sans-serif;cursor:pointer}
+.profile-cosmetics{display:grid;gap:10px;margin-top:7px}.cosmetic-category{padding:9px;border:1px solid rgba(55,129,158,.18);border-radius:15px;background:rgba(255,255,255,.52)}.cosmetic-category-title{margin-bottom:7px;color:#315d78;font-size:11px;font-weight:1000;letter-spacing:.08em}.cosmetic-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.cosmetic-item{min-height:72px;padding:7px 5px;border:2px solid transparent;border-radius:12px;background:rgba(213,240,246,.72);color:#1a4058;font:800 10px 'Nunito',sans-serif;cursor:pointer;transition:transform .15s,border-color .15s,background .15s}.cosmetic-item:hover{transform:translateY(-2px)}.cosmetic-item.active{border-color:#19c7d8;background:#fff;box-shadow:0 4px 12px rgba(22,160,181,.18)}.cosmetic-item-icon{display:block;margin-bottom:2px;font-size:25px}.cosmetic-item-bonus{display:block;margin-top:3px;color:#49819a;font-size:8px;line-height:1.15}
+
+/* ── Customization launcher and scene ── */
+.hud-secondary-actions{display:flex;align-items:flex-start;gap:17px;margin-top:11px;padding:0 0 32px 2px;transition:margin-top .22s}
+#btn-customization{position:relative;display:flex;align-items:center;justify-content:center;width:112px;height:112px;margin:0;padding:9px;border:4px solid #fff;border-radius:26px;background:linear-gradient(155deg,#e8fbff,#a9eaf1);box-shadow:0 0 0 3px #20c7d7,0 8px 15px rgba(10,85,105,.22),inset 0 2px 0 rgba(255,255,255,.82);color:#fff;cursor:pointer;overflow:visible;transition:transform .18s;pointer-events:auto}
+#btn-customization:hover{transform:translateY(-2px) scale(1.035)}
+#btn-customization .customization-button-icon{display:block;width:84px;height:84px;object-fit:contain;filter:drop-shadow(0 3px 4px rgba(14,74,88,.2))}
+#btn-customization .customization-button-label{position:absolute;left:50%;top:calc(100% + 8px);display:block;width:max-content;max-width:170px;transform:translateX(-50%);font:1000 15px/1 'Nunito',sans-serif;color:#fff;text-align:center;white-space:nowrap;text-shadow:0 2px 3px rgba(8,48,63,.8),0 0 2px rgba(8,48,63,.65);pointer-events:none}
+.collapsed .hud-secondary-actions,.no-task .hud-secondary-actions{margin-top:2px}
+#btn-care-event{position:relative;display:none;align-items:center;justify-content:center;width:112px;height:112px;padding:5px;border:0;background:transparent;cursor:pointer;filter:drop-shadow(0 7px 9px rgba(96,18,49,.28));transition:transform .18s;pointer-events:auto}
+#btn-care-event.show{display:flex}#btn-care-event:hover{transform:translateY(-2px) scale(1.035)}#btn-care-event img{display:block;width:112px;height:112px;object-fit:contain}#btn-care-event .care-event-time{position:absolute;left:50%;top:calc(100% + 7px);transform:translateX(-50%);min-width:72px;color:#fff;font:1000 14px/1 'Nunito',sans-serif;text-align:center;white-space:nowrap;text-shadow:0 2px 3px rgba(63,12,34,.85)}
+#customization-panel{position:fixed;inset:0;z-index:110;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(6,21,34,.64);backdrop-filter:blur(8px);font-family:'Nunito',sans-serif}
+#customization-panel.open{display:flex;animation:customization-overlay-in .2s ease-out}
+@keyframes customization-overlay-in{from{opacity:0}to{opacity:1}}
+.customization-window{position:relative;width:min(700px,82vw);height:min(445px,78vh);overflow:hidden;border:3px solid rgba(255,255,255,.96);border-radius:28px;background:linear-gradient(155deg,#eafaff 0%,#d7f0f7 55%,#c9e9f1 100%);box-shadow:0 0 0 3px #20c5d4,0 25px 45px rgba(0,28,44,.38),inset 0 2px 0 #fff;animation:customization-window-in .28s cubic-bezier(.2,.85,.25,1.12)}
+@keyframes customization-window-in{from{opacity:0;transform:translateY(18px) scale(.95)}to{opacity:1;transform:none}}
+.customization-window::before{content:'';position:absolute;left:0;right:0;top:0;height:78px;background:linear-gradient(180deg,#18bdcd,#0792ab);box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 5px 12px rgba(11,102,125,.2)}
+.customization-title{position:absolute;left:70px;right:70px;top:24px;z-index:2;color:#fff;font:1000 clamp(19px,2vw,26px)/1 'Nunito',sans-serif;letter-spacing:.04em;text-align:center;text-transform:uppercase;text-shadow:0 3px 1px rgba(0,83,105,.34)}
+.customization-close{position:absolute;z-index:5;right:17px;top:15px;display:grid;place-items:center;width:43px;height:43px;padding:0;border:3px solid #fff;border-radius:14px;background:linear-gradient(180deg,#ff8790,#e95062);box-shadow:0 4px 0 #b63b4e,0 6px 12px rgba(77,20,35,.22);color:#fff;font:1000 23px/1 'Nunito',sans-serif;cursor:pointer}
+.customization-body{position:absolute;z-index:2;left:19px;right:19px;top:94px;bottom:17px;display:grid;grid-template-rows:44px 1fr;gap:10px;min-width:0}
+.customization-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.customization-tab{min-width:0;border:2px solid rgba(54,157,179,.25);border-radius:14px;background:linear-gradient(180deg,#f7fdff,#ccecf3);box-shadow:inset 0 1px 0 #fff,0 4px 8px rgba(23,101,121,.12);color:#315e75;font:1000 13px/1 'Nunito',sans-serif;cursor:pointer;transition:transform .15s,background .15s,color .15s,border-color .15s}
+.customization-tab:hover{transform:translateY(-2px)}
+.customization-tab.active{border-color:#08b8c9;background:linear-gradient(180deg,#24d1d7,#08a6bd);box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 5px 10px rgba(8,130,151,.22);color:#fff;text-shadow:0 2px 1px rgba(0,77,95,.28)}
+.customization-catalog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;min-width:0;min-height:0}
+.customization-item{position:relative;display:grid;grid-template-rows:minmax(0,1fr) auto auto auto;align-items:center;justify-items:center;min-width:0;min-height:0;padding:8px 9px 8px;border:2px solid rgba(102,190,204,.32);border-radius:18px;background:linear-gradient(150deg,#fff,#e4f5f8);box-shadow:inset 0 1px 0 #fff,0 7px 14px rgba(35,112,129,.14);color:#173f5b;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s,filter .15s}
+.customization-item:hover{transform:translateY(-2px);box-shadow:0 7px 12px rgba(35,112,129,.18)}
+.customization-item.active{border-color:#16cbd9;background:linear-gradient(145deg,#fff,#dffaff);box-shadow:0 0 0 2px rgba(255,255,255,.85),0 6px 13px rgba(21,171,190,.22)}
+.customization-item.active::after{content:'✓';position:absolute;right:5px;top:5px;display:grid;place-items:center;width:20px;height:20px;border:2px solid #fff;border-radius:50%;background:#20cf9d;color:#fff;font:1000 12px/1 'Nunito',sans-serif;box-shadow:0 2px 4px rgba(9,99,79,.2)}
+.customization-item img{width:100%;height:100%;max-height:125px;min-height:0;object-fit:contain;filter:drop-shadow(0 5px 5px rgba(24,82,101,.18))}
+.customization-item-name{max-width:100%;overflow:hidden;font-size:14px;font-weight:1000;line-height:1.08;text-align:center;text-overflow:ellipsis;white-space:nowrap}
+.customization-item-bonus{min-height:22px;margin-top:4px;color:#4d8299;font-size:10px;font-weight:900;line-height:1.18;text-align:center}
+.customization-item-source{max-width:100%;margin-top:3px;color:#7597a5;font-size:8px;font-weight:800;line-height:1.12;text-align:center}
+.customization-item.locked{cursor:default;filter:saturate(.25);opacity:.68}
+.customization-item.locked:hover{transform:none;box-shadow:inset 0 1px 0 #fff,0 7px 14px rgba(35,112,129,.14)}
+.customization-item-lock{position:absolute;right:11px;top:11px;display:block;width:35px;height:35px;border:2px solid #fff;border-radius:50%;background:linear-gradient(180deg,#607f92,#3d5c70);box-shadow:0 3px 7px rgba(21,51,68,.25)}
+.customization-item-lock::before{content:'';position:absolute;left:10px;top:7px;width:11px;height:10px;border:3px solid #fff;border-bottom:0;border-radius:8px 8px 0 0;box-sizing:border-box}
+.customization-item-lock::after{content:'';position:absolute;left:9px;top:15px;width:13px;height:11px;border-radius:3px;background:#fff;box-shadow:0 1px 2px rgba(18,48,65,.2)}
+@media(max-width:760px){.customization-window{height:min(680px,94vh);border-radius:25px}.customization-window::before{height:88px}.customization-title{top:27px;font-size:20px}.customization-close{right:16px;top:19px;width:44px;height:44px}.customization-body{left:14px;right:14px;top:103px;bottom:14px;grid-template-rows:48px 1fr;gap:9px}.customization-tabs{gap:5px}.customization-tab{border-radius:13px;font-size:10px}.customization-catalog{gap:7px}.customization-item{padding:7px;border-radius:16px}.customization-item img{max-height:130px}.customization-item-name{font-size:11px}.customization-item-bonus{font-size:8px}.customization-item-lock{right:6px;top:6px;width:28px;height:28px;font-size:14px}}
+#care-event-panel{position:fixed;inset:0;z-index:115;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(8,18,31,.66);backdrop-filter:blur(8px);font-family:'Nunito',sans-serif}#care-event-panel.open{display:flex}.care-event-window{position:relative;width:min(720px,92vw);padding:28px 30px 30px;border:3px solid #fff;border-radius:32px;background:linear-gradient(155deg,#fff8fa,#ffe4ed);box-shadow:0 0 0 3px #ff5e86,0 24px 48px rgba(70,9,34,.35)}.care-event-close{position:absolute;right:18px;top:17px;width:42px;height:42px;border:3px solid #fff;border-radius:14px;background:#e94f68;color:#fff;font:1000 24px/1 'Nunito',sans-serif;cursor:pointer}.care-event-head{display:flex;align-items:center;gap:17px;padding-right:48px}.care-event-head img{width:92px;height:92px;object-fit:contain}.care-event-title{color:#8d2148;font-size:27px;font-weight:1000}.care-event-subtitle{margin-top:5px;color:#725468;font-size:14px;font-weight:900}.care-event-clock{margin-top:8px;color:#df365e;font-size:20px;font-weight:1000;font-variant-numeric:tabular-nums}.care-event-progress{position:relative;height:24px;margin:33px 17px 58px;border:3px solid #fff;border-radius:15px;background:#e6cbd5;box-shadow:inset 0 2px 4px rgba(94,27,51,.16)}.care-event-progress-fill{height:100%;width:0;border-radius:12px;background:linear-gradient(90deg,#ff6f91,#ffbd53);transition:width .45s cubic-bezier(.2,.75,.25,1)}.care-event-milestones{position:absolute;inset:-11px 0 auto;display:flex;justify-content:space-between}.care-event-milestone{position:relative;display:grid;place-items:center;width:42px;height:42px;border:3px solid #fff;border-radius:50%;background:#c9b6be;box-shadow:0 4px 8px rgba(83,25,47,.18);color:#fff;font-size:19px;font-weight:1000}.care-event-milestone.done{background:linear-gradient(145deg,#39d4a1,#14a978)}.care-event-milestone img{width:31px;height:31px;object-fit:contain}.care-event-milestone-label{position:absolute;top:47px;left:50%;width:150px;transform:translateX(-50%);color:#72475a;font-size:11px;font-weight:1000;line-height:1.15;text-align:center}.care-event-count{text-align:center;color:#8b3151;font-size:18px;font-weight:1000}
+
+/* ── Кнопка настроек (верх-право) ── */
+#btn-settings{
+  position:fixed;top:18px;right:20px;z-index:30;
+  width:58px;height:58px;border-radius:50%;color:#fff;
+  background:linear-gradient(180deg,#0fa3bb,#08728d);
+  border:4px solid #fff;box-shadow:0 0 0 2px #22cddd,0 6px 13px rgba(9,61,81,.25);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;font-size:29px;
+  transition:transform .18s;
+}
+#btn-settings:hover{transform:scale(1.05)}
+
+/* ── Кинематографическое вступление ── */
+#opening-cinematic{position:fixed;inset:0;z-index:9000;pointer-events:none;opacity:0;transition:opacity .7s ease;font-family:'Fredoka','Nunito',sans-serif;touch-action:none;user-select:none}
+#opening-cinematic.show{opacity:1;pointer-events:auto}
+.cinema-bar{position:absolute;left:0;width:100%;height:8.5vh;min-height:42px;background:#101923;box-shadow:0 0 30px rgba(7,15,24,.28);transition:transform .8s cubic-bezier(.2,.8,.2,1)}
+.cinema-bar.top{top:0;transform:translateY(-102%)}.cinema-bar.bottom{bottom:0;transform:translateY(102%)}
+#opening-cinematic.show .cinema-bar{transform:translateY(0)}
+#intro-copy{--intro-accent:#78e9ff;position:absolute;left:50%;bottom:12.5vh;transform:translateX(-50%);width:min(820px,86vw);text-align:center;color:white}
+#intro-title{font-size:clamp(32px,4.15vw,64px);font-weight:700;letter-spacing:.025em;line-height:1.05;color:#fff;background:linear-gradient(180deg,#fff 12%,var(--intro-accent) 96%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;-webkit-text-stroke:.7px rgba(18,45,61,.48);filter:drop-shadow(0 3px 0 rgba(16,43,59,.42)) drop-shadow(0 8px 18px rgba(5,24,38,.58));opacity:0;transform:translateY(12px) scale(.98);transition:opacity .55s,transform .55s}
+#intro-line{display:block;position:relative;width:max-content;max-width:92%;margin:15px auto 0;padding:0 5px 9px;color:#f8fdff;font-size:clamp(16px,1.65vw,23px);font-weight:600;letter-spacing:.018em;text-shadow:0 2px 2px rgba(9,29,43,.9),0 6px 18px rgba(4,20,31,.72);opacity:0;transform:translateY(8px);transition:opacity .45s,transform .45s}
+#intro-line::after{content:'';position:absolute;left:18%;right:18%;bottom:0;height:3px;border-radius:50%;background:linear-gradient(90deg,transparent,var(--intro-accent),transparent);box-shadow:0 0 10px color-mix(in srgb,var(--intro-accent) 65%,transparent)}
+#intro-copy.visible #intro-title,#intro-copy.visible #intro-line{opacity:1;transform:translateY(0)}
+#intro-skip{--skip-hold:0;position:absolute;right:24px;bottom:calc(8.5vh + 18px);display:flex;align-items:center;gap:10px;color:rgba(255,255,255,.86);font:800 12px Nunito;letter-spacing:.025em;text-shadow:0 2px 8px rgba(0,0,0,.55);pointer-events:none;transition:transform .18s,color .18s}
+.intro-skip-ring{position:relative;width:34px;height:34px;border-radius:50%;background:conic-gradient(#76e9ff calc(var(--skip-hold)*1turn),rgba(255,255,255,.22) 0);filter:drop-shadow(0 3px 7px rgba(0,0,0,.34))}
+.intro-skip-ring::before{content:'';position:absolute;inset:4px;border-radius:50%;background:rgba(17,29,40,.9);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.intro-skip-ring::after{content:'↻';position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:16px;font-weight:900}
+#intro-skip.holding{color:#fff;transform:scale(1.04)}
+#intro-skip.holding .intro-skip-ring{filter:drop-shadow(0 0 8px rgba(91,225,255,.72))}
+#tutorial-objective{position:fixed;left:50%;top:10px;z-index:1200;width:min(340px,90vw);height:150px;transform:translate(-50%,-42px) scale(.88);opacity:0;pointer-events:none;text-align:center;font-family:Nunito,sans-serif;filter:drop-shadow(0 8px 10px rgba(20,57,88,.2));transition:opacity .42s,transform .55s cubic-bezier(.18,.88,.28,1.2)}
+#tutorial-objective.show{opacity:1;transform:translate(-50%,0) scale(1)}
+.tutorial-frame{position:absolute;z-index:1;inset:0;width:100%;height:100%;object-fit:fill}
+.tutorial-icon{position:absolute;z-index:4;left:50%;top:3px;width:48px;height:48px;transform:translate(-50%,-4px);object-fit:contain;filter:drop-shadow(0 3px 3px rgba(20,63,97,.2))}
+#tutorial-objective.show .tutorial-icon{animation:tutorial-icon-arrive .7s .08s cubic-bezier(.2,.9,.25,1.25) both}
+@keyframes tutorial-icon-arrive{0%{transform:translate(-50%,-14px) scale(.65) rotate(-8deg)}68%{transform:translate(-50%,0) scale(1.08) rotate(3deg)}100%{transform:translate(-50%,-4px) scale(1) rotate(0)}}
+.tutorial-ribbon{position:absolute;z-index:3;left:54px;right:54px;top:49px;color:#fff;font-size:15px;font-weight:1000;line-height:21px;letter-spacing:.035em;text-transform:uppercase;text-shadow:0 1.5px 0 rgba(5,74,139,.62)}
+.tutorial-card{position:absolute;z-index:3;left:70px;right:70px;top:86px;height:40px;overflow:hidden;display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere;word-break:normal;color:#173d69;font-size:14px;font-weight:1000;line-height:1.15;letter-spacing:.002em;text-align:center;text-shadow:0 1px 0 #fff}
+body.cinematic-mode #hud-primary,body.cinematic-mode #emergency-deadline,body.cinematic-mode #btn-settings,body.cinematic-mode #zone-cards,body.cinematic-mode #zone-progs{opacity:0!important;pointer-events:none!important}
+
+/* ── Панель настроек ── */
+#settings-panel{
+  position:fixed;inset:0;z-index:50;
+  display:none;align-items:center;justify-content:center;
+  background:rgba(0,0,0,0.55);
+  backdrop-filter:blur(6px);
+}
+#settings-panel.open{display:flex}
+#settings-box{
+  background:rgba(12,22,40,0.96);
+  border:1.5px solid rgba(255,255,255,.14);
+  border-radius:24px;
+  padding:28px 32px 24px;
+  min-width:290px;
+  box-shadow:0 16px 48px rgba(0,0,0,.6);
+  display:flex;flex-direction:column;gap:18px;
+  font-family:'Nunito',sans-serif;color:#e8edf8;
+}
+#settings-box h2{margin:0;font-size:20px;font-weight:800;color:#fff;text-align:center}
+.s-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.s-label{font-size:14px;font-weight:700;color:#aab8d0}
+.s-slider{flex:1;accent-color:#5aaff5;cursor:pointer}
+.language-row{position:relative;z-index:2}.s-select{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:142px;border:1px solid rgba(255,255,255,.22);border-radius:9px;padding:7px 10px;background:#223a58;color:#fff;font:700 13px 'Nunito',sans-serif;cursor:pointer}.s-select-arrow{font-size:11px;transition:transform .16s}.s-select[aria-expanded="true"] .s-select-arrow{transform:rotate(180deg)}
+.language-menu{position:absolute;z-index:20;right:0;top:calc(100% + 7px);display:none;width:172px;padding:6px;border:1px solid rgba(116,200,224,.42);border-radius:13px;background:#162a43;box-shadow:0 14px 30px rgba(0,0,0,.45)}.language-menu.open{display:grid}.language-option{padding:8px 10px;border:0;border-radius:8px;background:transparent;color:#eaf7ff;font:800 13px 'Nunito',sans-serif;text-align:left;cursor:pointer}.language-option:hover,.language-option.active{background:linear-gradient(90deg,#168da9,#22638c);color:#fff}
+.profile-card,.care-event-window,.level-up-card,.customization-catalog,#settings-panel,#profile-panel,#customization-panel,#care-event-panel,#level-up-panel{scrollbar-width:none;-ms-overflow-style:none}.profile-card::-webkit-scrollbar,.care-event-window::-webkit-scrollbar,.level-up-card::-webkit-scrollbar,.customization-catalog::-webkit-scrollbar,#settings-panel::-webkit-scrollbar,#profile-panel::-webkit-scrollbar,#customization-panel::-webkit-scrollbar,#care-event-panel::-webkit-scrollbar,#level-up-panel::-webkit-scrollbar{display:none;width:0;height:0}.profile-card,.care-event-window,.level-up-card,.customization-catalog{touch-action:none;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;cursor:grab}.profile-card.drag-scrolling,.care-event-window.drag-scrolling,.level-up-card.drag-scrolling,.customization-catalog.drag-scrolling{cursor:grabbing;user-select:none;-webkit-user-select:none}
+.s-close{
+  align-self:center;margin-top:4px;
+  background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.2);
+  color:#fff;border-radius:14px;padding:8px 28px;
+  font:700 15px 'Nunito',sans-serif;cursor:pointer;transition:background .18s;
+}
+.s-close:hover{background:rgba(255,255,255,.18)}
+
+/* Final raster HUD skin. Localized labels and live values remain DOM text. */
+.hud-panel-art{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:0}
+#hud-primary{grid-template-columns:132px 286px;grid-template-rows:72px auto;column-gap:4px}
+#btn-profile{width:128px;height:128px}
+.hud-profile-avatar{z-index:1;inset:16px;width:96px;height:96px;object-position:50% 22%;transform:none;border-radius:50%;clip-path:circle(50%);background:radial-gradient(circle at 50% 35%,#eafdff 0,#a7e8ef 72%,#70ceda 100%);box-shadow:0 2px 7px rgba(9,71,91,.18)}
+.hud-profile-frame{display:none}
+.hud-profile-progress{position:absolute;z-index:2;inset:0;width:128px;height:128px;overflow:visible;pointer-events:none;transform:rotate(-90deg);filter:drop-shadow(0 3px 4px rgba(10,79,99,.2))}
+.hud-profile-progress .profile-track{fill:none;stroke:#fff;stroke-width:10}
+.hud-profile-progress .profile-fill{fill:none;stroke:#0bd4df;stroke-width:6;stroke-linecap:round;stroke-dasharray:var(--profile-progress,0) 1;opacity:0;transition:stroke-dasharray .72s cubic-bezier(.2,.75,.25,1),opacity .18s ease}
+#btn-profile.has-profile-progress .profile-fill{opacity:1}
+.hud-profile-level{right:13px;bottom:9px;width:34px;height:34px;border:2px solid #09aabd;border-radius:50%;background:linear-gradient(145deg,#fff,#e8f7fa);box-shadow:0 2px 5px rgba(12,77,95,.2);font-size:16px;line-height:30px;text-align:center}
+#hud-coins{position:relative;width:max-content;height:58px;min-width:128px;padding:5px 17px 5px 8px;gap:5px;background:linear-gradient(180deg,#087f97,#07586f);border:3px solid #16d1df;border-radius:30px;box-shadow:inset 0 2px 4px rgba(255,255,255,.18),0 4px 8px rgba(6,64,82,.22);overflow:visible}
+#hud-coins>.hud-panel-art{display:none}
+#hud-coins .hc-coin{display:block;width:42px;height:42px;flex:0 0 42px}
+#hud-coins .hc-num{position:static;z-index:2;margin:0;color:#fff7a8;font-size:25px;text-align:left;text-shadow:0 2px 2px rgba(0,28,54,.7)}
+#hud-tasks{width:390px;margin-top:3px}
+#btn-tasks{position:relative;width:300px;height:84px;padding:0;background:none;border:0;border-radius:0;box-shadow:none;justify-content:center}
+#btn-tasks img.hud-panel-art{width:100%;height:100%;object-fit:fill}
+#btn-tasks{overflow:hidden;border-radius:42px}
+#btn-tasks>span:not(.task-chevron){position:relative;z-index:2;margin-left:22px;color:#fff;font-size:17px}
+.task-chevron{position:absolute!important;z-index:3!important;right:14px;top:50%;display:block;width:48px;height:38px;margin:0!important;border-radius:0;background:transparent;color:transparent!important;font-size:0!important;transform:translateY(-50%);box-shadow:none}
+.task-chevron::before{content:'';position:absolute;left:12px;top:9px;width:24px;height:20px;background:#fff;clip-path:polygon(50% 10%,100% 67%,84% 86%,50% 49%,16% 86%,0 67%);transform:rotate(0deg);transform-origin:50% 50%;transition:transform .22s;filter:drop-shadow(0 2px 1px rgba(0,48,66,.25))}
+.collapsed .task-chevron{transform:translateY(-50%)}
+.collapsed .task-chevron::before{transform:rotate(180deg)}
+#task-list-card{width:378px;height:126px;min-height:0;max-height:126px;margin-top:-9px;padding:20px 20px 43px 104px;background:linear-gradient(145deg,#f4fcff 0%,#e4f5fb 58%,#d7eef5 100%);border:2px solid rgba(174,219,231,.92);border-radius:25px;box-shadow:inset 10px 0 0 #19d3df,inset 0 1px 0 #fff,0 7px 14px rgba(23,82,102,.2);overflow:hidden;transition:height .22s,max-height .22s,margin .22s,padding .22s,opacity .18s,transform .22s}
+#task-list-card.has-reward{height:172px;max-height:172px;padding-bottom:89px}
+.collapsed #task-list-card{height:0;max-height:0;margin-top:0;padding-top:0;padding-bottom:0;opacity:0;transform:translateY(-4px);pointer-events:none}
+#task-list-card>.hud-panel-art{display:none}
+#task-list-card::after{content:'';position:absolute;z-index:5;inset:12px 7px 11px;border-radius:22px;background:linear-gradient(100deg,rgba(81,224,154,.08),rgba(63,218,128,.68));opacity:0;pointer-events:none}
+#task-list-card.task-completing{animation:task-card-complete .62s cubic-bezier(.45,.05,.65,.95) forwards}
+#task-list-card.task-completing #task-list-text,#task-list-card.task-completing .task-card-progress{color:#15934f;text-shadow:0 1px 0 rgba(255,255,255,.8);transition:color .16s,text-shadow .16s}
+#task-list-card.task-entering{animation:task-card-enter .48s cubic-bezier(.2,.8,.25,1.15)}
+@keyframes task-card-success-flash{0%{opacity:0}20%,58%{opacity:1}100%{opacity:0}}
+@keyframes task-card-complete{0%,45%{transform:translateX(0);opacity:1}100%{transform:translateX(-115%);opacity:0}}
+@keyframes task-card-enter{from{transform:translateX(115%);opacity:0}to{transform:translateX(0);opacity:1}}
+.task-card-icon{z-index:2;left:25px;top:18px;width:70px;height:70px;padding:5px;border:2px solid rgba(255,255,255,.82);border-radius:19px;background:linear-gradient(150deg,rgba(227,252,255,.94),rgba(180,237,242,.9));box-shadow:inset 0 1px 0 #fff,0 4px 8px rgba(32,105,124,.16);font-size:0}
+.task-card-icon img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 4px rgba(20,80,105,.18))}
+#task-list-text{position:relative;z-index:2;height:42px;padding:1px 0 0;overflow:hidden;display:flex;align-items:flex-start;overflow-wrap:anywhere;word-break:normal;font-size:18px;line-height:1.12}
+.task-card-progress{position:absolute;z-index:2;left:104px;right:18px;top:82px;display:flex;align-items:center;justify-content:center;height:30px;margin:0;padding:0;box-sizing:border-box;border:1px solid rgba(146,220,225,.52);border-radius:15px;background:linear-gradient(90deg,#bcecef,#a8e1e7);box-shadow:inset 0 1px 2px rgba(42,139,151,.08),inset 0 1px 0 rgba(255,255,255,.55);font-size:16px;line-height:30px}
+#task-card-reward{position:absolute;z-index:6;left:104px;right:18px;top:126px;display:flex;align-items:center;justify-content:space-between;height:32px;padding:2px 8px 2px 13px;box-sizing:border-box;border:1px solid rgba(146,220,225,.48);border-radius:16px;background:linear-gradient(90deg,rgba(221,247,250,.98),rgba(190,235,240,.98));box-shadow:inset 0 1px 0 rgba(255,255,255,.75);opacity:0;transform:translateY(3px) scale(.96);transition:opacity .18s,transform .2s;pointer-events:none}
+#task-card-reward.visible{opacity:1;transform:scale(1)}
+#task-card-reward .task-reward-label{color:#397087;font:1000 12px/1 'Nunito',sans-serif;letter-spacing:.45px;text-transform:uppercase}
+#task-card-reward .task-reward-value{display:flex;align-items:center;gap:5px;min-width:48px;height:27px;padding:2px 8px 2px 3px;box-sizing:border-box;border-radius:14px;background:linear-gradient(180deg,#fff6aa,#ffd552);box-shadow:inset 0 1px 0 #fff,0 2px 4px rgba(140,97,3,.16);color:#795300;font:1000 15px/1 'Nunito',sans-serif}
+#task-card-reward img{width:23px;height:23px;object-fit:contain;filter:drop-shadow(0 1px 1px rgba(104,63,0,.25))}
+#task-card-reward.item-reward .task-reward-value{width:48px;min-width:48px;max-width:48px;justify-content:center;padding:0;background:linear-gradient(180deg,#e9feff,#bdeff3);color:#245a72;font-size:0;white-space:nowrap;overflow:hidden}#task-card-reward.item-reward .task-reward-value .task-reward-amount{display:none}#task-card-reward.item-reward img{width:34px;height:34px;flex:0 0 34px}
+.task-flying-coin{position:fixed;z-index:10020;width:27px;height:27px;pointer-events:none;will-change:transform,opacity;filter:drop-shadow(0 3px 3px rgba(75,49,0,.28))}
+.task-flying-coin img{display:block;width:100%;height:100%;object-fit:contain}
+#hud-primary{transform:scale(var(--hud-scale,.68));transform-origin:top left}
+#btn-settings{width:66px;height:66px;padding:0;background:none;border:0;box-shadow:none;transform:scale(var(--hud-scale,.68));transform-origin:top right}
+#btn-settings img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+#btn-settings:hover{transform:scale(.72)}
+
+/* Browser chrome must never leak into the game interaction model. */
+html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+img{-webkit-user-drag:none;user-drag:none}
+button:focus,button:focus-visible,[role="button"]:focus,[role="button"]:focus-visible{outline:none!important}
+button{-webkit-tap-highlight-color:transparent}
+
+/* Level-up choice appears only when a patient earns the next profile level. */
+#level-up-panel{position:fixed;inset:0;z-index:1500;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(7,24,35,.82);backdrop-filter:blur(8px);font-family:'Nunito',sans-serif}
+#level-up-panel.show{display:flex;animation:level-overlay-in .28s ease}
+.level-up-card{width:min(650px,94vw);color:#fff;text-align:center;animation:level-card-in .42s cubic-bezier(.2,.85,.25,1.2)}
+.level-up-banner{position:relative;width:min(620px,100%);height:140px;margin:0 auto -20px;background:url('Textures/ui/profile/level-up-banner.webp') center/100% 100% no-repeat}.level-up-title{position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);width:62%;font-size:clamp(22px,4vw,32px);font-weight:1000;letter-spacing:.03em;text-transform:uppercase;text-shadow:0 3px 0 rgba(0,80,95,.45)}.level-up-subtitle{font-size:13px;font-weight:1000;letter-spacing:.1em;text-transform:uppercase;color:#d9fbff}
+.level-up-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+.level-up-option{position:relative;min-height:196px;padding:14px 9px 12px;border:3px solid #69c9d8;border-radius:20px;background:linear-gradient(180deg,#f4fdff,#ccecf3);box-shadow:0 5px 0 #248ba1,0 12px 22px rgba(0,18,31,.32);color:#194763;cursor:pointer;transition:transform .16s,box-shadow .16s}
+.level-up-option:not(.chosen):not(.ad-available):hover{transform:translateY(-5px) scale(1.02)}.level-up-option.chosen{border-color:#4cce8c;background:linear-gradient(180deg,#effff7,#a9ecc9);box-shadow:0 5px 0 #209866,0 12px 22px rgba(0,18,31,.28);cursor:default}.level-up-option.ad-available{cursor:default}
+.level-up-option-icon{display:block;width:86px;height:86px;margin:0 auto;object-fit:contain}.level-up-option-name{display:block;margin-top:7px;font-size:15px;font-weight:1000}.level-up-option-desc{display:block;margin-top:6px;min-height:30px;font-size:11px;font-weight:800;color:#568098}.level-up-option-level{position:absolute;right:8px;top:8px;padding:3px 7px;border-radius:8px;background:#187f98;color:#fff;font-size:10px;font-weight:1000}.level-up-ad{width:calc(100% - 12px);margin:9px 6px 0;padding:8px 4px;border:0;border-radius:10px;background:#ff9f24;box-shadow:0 3px 0 #ad540d;color:#fff;font:1000 10px 'Nunito',sans-serif;cursor:pointer}.level-up-ad:active{transform:translateY(2px);box-shadow:0 1px 0 #ad540d}.level-up-continue{display:none;margin:25px auto 0;padding:10px 24px;border:0;background:transparent;color:#fff;font:1000 14px 'Nunito',sans-serif;letter-spacing:.035em;text-shadow:0 2px 6px #000;cursor:pointer}.level-up-continue.ready{display:block;animation:level-continue-pulse 1.2s ease-in-out infinite}@keyframes level-continue-pulse{50%{transform:scale(1.06);opacity:.72}}
+@keyframes level-overlay-in{from{opacity:0}to{opacity:1}}@keyframes level-card-in{from{opacity:0;transform:translateY(20px) scale(.92)}to{opacity:1;transform:none}}
+.platform-ad-open canvas{filter:saturate(.9)}
+.coin-case-hint{position:fixed;z-index:45;display:none;transform:translate(-50%,-100%);align-items:center;gap:8px;padding:8px 16px 8px 10px;border:2px solid #b9570c;border-radius:11px;background:#ff9f24;color:#fff;font:1000 13px 'Nunito';box-shadow:0 4px 0 #8b3f08,0 7px 14px rgba(80,30,0,.35);cursor:pointer;text-shadow:0 2px 1px rgba(100,35,0,.45);transition:none}.coin-case-hint::before{content:'▶';display:grid;place-items:center;width:29px;height:22px;border-radius:6px;background:#d85d0d;color:#ffd699;font-size:13px}.coin-case-hint.show{display:flex}
+.coin-case-reward{position:fixed;z-index:44;display:none;transform:translate(-50%,0);align-items:center;gap:4px;padding:3px 8px;border:2px solid rgba(255,255,255,.9);border-radius:12px;background:rgba(24,73,91,.88);box-shadow:0 4px 10px rgba(0,27,39,.28);color:#fff;font:1000 13px 'Nunito';pointer-events:none;text-shadow:0 2px 2px rgba(0,0,0,.35)}.coin-case-reward.show{display:flex}.coin-case-reward img{width:18px;height:18px;object-fit:contain}
+/* Daily login: Cafe's seven-day interaction, restyled for Hospital. */
+#daily-reward{position:fixed;inset:0;z-index:1520;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(7,24,35,.72);backdrop-filter:blur(7px);font-family:'Nunito',sans-serif}#daily-reward.show{display:flex}
+.daily-card{width:min(620px,94vw);padding:24px;border:3px solid #62cddd;border-radius:28px;background:linear-gradient(180deg,#f8feff,#d6f0f5);box-shadow:0 8px 0 #258da2,0 24px 65px rgba(0,25,39,.45);color:#17445f;text-align:center}.daily-title{font-size:28px;font-weight:1000}.daily-sub{margin:4px 0 17px;color:#568098;font-size:13px;font-weight:900}
+.daily-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}.daily-day{position:relative;min-height:100px;padding:10px 5px;border:2px solid #b8dce4;border-radius:16px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;opacity:.58;transition:transform .16s,box-shadow .16s,filter .16s;user-select:none}.daily-day.today{opacity:1;border-color:#26b4ca;background:#e9fbff;box-shadow:0 5px 13px rgba(19,128,151,.25);cursor:pointer;transform:translateY(-2px)}.daily-day.today:hover{transform:translateY(-5px) scale(1.035)}.daily-day.claimed{opacity:.42;filter:saturate(.55)}.daily-day.last{grid-column:span 2;background:linear-gradient(145deg,#ecfbff,#bfe9f1)}.daily-day.redeeming{animation:daily-pop .65s ease}.daily-day-num{font-size:10px;font-weight:1000;color:#508097;text-transform:uppercase}.daily-day-icon{width:48px;height:48px;object-fit:contain;filter:drop-shadow(0 3px 3px rgba(21,81,96,.18))}.daily-day-value{font-size:12px;font-weight:1000}.daily-claim-hint{margin-top:15px;color:#278da3;font-size:12px;font-weight:1000}@keyframes daily-pop{35%{transform:scale(.82) rotate(-2deg)}70%{transform:scale(1.1);filter:brightness(1.15)}100%{transform:scale(1)}}
+@media(max-width:540px){.daily-card{padding:17px 11px}.daily-title{font-size:23px}.daily-grid{gap:5px}.daily-day{min-height:86px;padding:7px 2px}.daily-day-icon{width:40px;height:40px}}
+
+/* One responsive HUD tree for desktop landscape, mobile landscape and mobile
+   portrait. Safe-area insets keep controls clear of phone notches. */
+:root{--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
+#hud-primary{left:calc(20px + var(--safe-left));top:calc(17px + var(--safe-top))}
+#btn-settings{right:calc(20px + var(--safe-right));top:calc(18px + var(--safe-top))}
+#task-list-text,.customization-item-name,.customization-item-bonus,.level-up-option-name,.level-up-option-desc{hyphens:auto;overflow-wrap:anywhere}
+@media (max-width:1100px),(max-height:700px){
+  :root{--hud-scale:.58}
+  #hud-primary{left:calc(10px + var(--safe-left));top:calc(9px + var(--safe-top))}#btn-settings{right:calc(10px + var(--safe-right));top:calc(9px + var(--safe-top))}
+  #tutorial-objective{top:calc(5px + var(--safe-top));transform:translate(-50%,-42px) scale(.76)}#tutorial-objective.show{transform:translate(-50%,0) scale(.84)}
+  .speech-bubble{max-width:min(210px,55vw);font-size:11px}
+  .customization-window{width:min(820px,94vw);height:min(520px,92vh)}.profile-card{max-height:92vh}
+}
+@media (orientation:landscape) and (pointer:coarse) and (max-height:560px){
+  #orientation-lock{display:grid}
+  :root{--hud-scale:.49}
+  #customization-panel,#profile-panel,#care-event-panel,#settings-panel,#level-up-panel{padding:8px}
+  .customization-window{width:min(760px,94vw);height:94vh;border-radius:24px}.customization-window::before{height:76px}.customization-title{top:23px;font-size:20px}.customization-close{top:13px;right:14px;width:42px;height:42px}.customization-body{top:88px;bottom:12px;left:14px;right:14px;grid-template-rows:43px 1fr;gap:8px}.customization-item{padding:7px;border-radius:16px}.customization-item img{max-height:120px}.customization-item-name{font-size:12px}.customization-item-bonus{font-size:9px}
+  .level-up-card{width:min(610px,94vw)}.level-up-banner{height:90px;margin-bottom:-12px}.level-up-options{margin-top:9px;gap:8px}.level-up-option{min-height:128px;padding:7px}.level-up-option-icon{width:58px;height:58px}.level-up-option-name{font-size:12px}.level-up-option-desc{min-height:20px;font-size:9px}.level-up-continue{margin-top:12px}
+  .care-event-window{max-height:94vh;overflow:auto;padding:18px}.care-event-head img{width:64px;height:64px}.care-event-title{font-size:21px}.care-event-progress{margin-top:24px}
+}
+@media (orientation:landscape) and (max-height:600px){
+  .customization-window{width:min(900px,94vw);height:94vh;border-radius:24px}
+  .customization-window::before{height:62px}
+  .customization-title{top:18px;font-size:19px}
+  .customization-close{top:9px;right:13px;width:39px;height:39px;border-radius:13px;font-size:22px}
+  .customization-body{top:72px;bottom:11px;left:14px;right:14px;grid-template-rows:42px minmax(0,1fr);gap:8px}
+  .customization-tabs{gap:9px}.customization-tab{border-radius:14px;font-size:13px}
+  .customization-catalog{gap:10px}.customization-item{padding:8px 10px 7px;border-radius:18px}
+  .customization-item img{max-height:165px;transform:scale(1.16)}
+  .customization-item-name{font-size:14px}.customization-item-bonus{min-height:18px;margin-top:3px;font-size:10px}
+}
+/* CrazyGames desktop can embed the game in a compact 800x420 viewport.
+   Keep text comfortably readable there and keep every closing action visible. */
+@media (pointer:fine) and (max-height:520px){
+  body.platform-crazygames{--hud-scale:.66}
+  body.platform-crazygames .customization-window{width:min(560px,72vw);height:min(360px,70vh);border-radius:23px}
+  body.platform-crazygames .customization-window::before{height:64px}
+  body.platform-crazygames .customization-title{top:20px;font-size:19px}
+  body.platform-crazygames .customization-close{top:11px;right:12px;width:38px;height:38px;font-size:21px}
+  body.platform-crazygames .customization-body{left:13px;right:13px;top:76px;bottom:12px;grid-template-rows:35px 1fr;gap:7px}
+  body.platform-crazygames .customization-tabs{gap:6px}
+  body.platform-crazygames .customization-tab{border-radius:11px;font-size:11px}
+  body.platform-crazygames .customization-catalog{gap:7px}
+  body.platform-crazygames .customization-item{padding:5px 5px 4px;border-radius:14px}
+  body.platform-crazygames .customization-item img{max-height:82px}
+  body.platform-crazygames .customization-item-name{font-size:11px}
+  body.platform-crazygames .customization-item-bonus{min-height:17px;margin-top:2px;font-size:8px}
+  body.platform-crazygames .customization-item-source{font-size:7px;margin-top:1px}
+  body.platform-crazygames #hud-primary{left:10px;top:8px}
+  body.platform-crazygames #btn-settings{right:10px;top:8px}
+  body.platform-crazygames #tutorial-objective{top:4px;transform:translate(-50%,-42px) scale(.8)}
+  body.platform-crazygames #tutorial-objective.show{transform:translate(-50%,0) scale(.88)}
+  body.platform-crazygames .tutorial-ribbon{font-size:16px}body.platform-crazygames .tutorial-card{font-size:15px}
+  body.platform-crazygames .profile-card{width:min(610px,94vw);max-height:94vh;padding:14px 17px 12px}
+  body.platform-crazygames .profile-head{margin-bottom:9px}body.platform-crazygames .profile-avatar{width:62px;height:62px}
+  body.platform-crazygames .profile-title{font-size:22px}body.platform-crazygames .profile-level{font-size:15px}body.platform-crazygames .profile-xp,body.platform-crazygames .profile-section{font-size:12px}
+  body.platform-crazygames .profile-bonus{padding:9px}body.platform-crazygames .profile-bonus-top{font-size:13px}body.platform-crazygames .profile-bonus-desc{font-size:12px}
+  body.platform-crazygames .profile-close{position:sticky;z-index:6;bottom:0;margin-top:10px;padding:10px;box-shadow:0 -8px 14px rgba(218,237,248,.94)}
+  body.platform-crazygames #settings-box{max-height:94vh;padding:18px 26px;gap:12px}
+  body.platform-crazygames #settings-box h2{font-size:22px}body.platform-crazygames .s-label{font-size:15px}body.platform-crazygames .s-select,body.platform-crazygames .language-option{font-size:14px}body.platform-crazygames .s-close{font-size:16px}
+  body.platform-crazygames .customization-item-name{font-size:15px}body.platform-crazygames .customization-item-bonus{font-size:11px}
+  body.platform-crazygames .care-event-window{max-height:94vh;overflow:auto;padding:16px 22px 18px}
+  body.platform-crazygames .care-event-close{position:sticky;z-index:8;top:0;float:right;margin:0 0 -42px auto}
+  body.platform-crazygames .care-event-title{font-size:24px}body.platform-crazygames .care-event-subtitle{font-size:14px}body.platform-crazygames .care-event-count{font-size:18px}
+  body.platform-crazygames .level-up-card{max-height:94vh;overflow:auto;padding:0 8px 12px}
+  body.platform-crazygames .level-up-option-name{font-size:14px}body.platform-crazygames .level-up-option-desc{font-size:11px}
+  body.platform-crazygames .level-up-continue{position:sticky;z-index:6;bottom:0;width:max-content;min-width:190px;margin:12px auto 0;padding:10px 24px;border-radius:14px;background:#168fa9;box-shadow:0 4px 0 #08677d,0 -8px 14px rgba(7,24,35,.72)}
+  body.platform-crazygames .zcard .zc-name{font-size:13px}body.platform-crazygames .zcard .zc-level,body.platform-crazygames .zcard .zc-stock{font-size:11px}
+}
+/* Browser zoom reduces the CSS viewport height. Keep the compact game-panel
+   layout independent of the hosting platform so 100–250% zoom never falls
+   back to the oversized landscape layout or stretches card text. */
+@media (pointer:fine) and (max-height:520px){
+  .customization-window{width:min(560px,72vw)!important;height:min(360px,70vh)!important;border-radius:23px}
+  .customization-window::before{height:64px}
+  .customization-title{top:20px;font-size:19px}
+  .customization-close{top:11px;right:12px;width:38px;height:38px;font-size:21px}
+  .customization-body{left:13px;right:13px;top:76px;bottom:12px;grid-template-rows:35px 1fr;gap:7px}
+  .customization-tabs{gap:6px}.customization-tab{border-radius:11px;font-size:11px}
+  .customization-catalog{gap:7px}.customization-item{padding:5px 5px 4px;border-radius:14px}
+  .customization-item img{max-height:82px}.customization-item-name{font-size:11px}
+  .customization-item-bonus{min-height:17px;margin-top:2px;font-size:8px}
+  .customization-item-source{font-size:7px;margin-top:1px}
+}
+@media (orientation:portrait) and (pointer:coarse){
+  :root{--hud-scale:.52}#hud-primary{left:calc(8px + var(--safe-left));top:calc(8px + var(--safe-top))}#btn-settings{right:calc(8px + var(--safe-right));top:calc(8px + var(--safe-top))}
+  #tutorial-objective{top:calc(56px + var(--safe-top));width:96vw;transform:translate(-50%,-35px) scale(.72)}#tutorial-objective.show{transform:translate(-50%,0) scale(.78)}
+  #intro-copy{bottom:calc(13vh + var(--safe-bottom));width:92vw}#intro-title{font-size:clamp(29px,10vw,46px)}#intro-line{font-size:clamp(15px,4.6vw,20px)}#intro-skip{right:calc(12px + var(--safe-right));bottom:calc(8.5vh + 10px + var(--safe-bottom));max-width:52vw;font-size:10px}
+  .speech-bubble{max-width:72vw;font-size:10px;padding:5px 8px}.zcard{background:rgba(222,240,250,.94);backdrop-filter:none;-webkit-backdrop-filter:none}.zcard.vis{transform:translate(-50%,calc(-100% - 10px)) scale(.74)}.zcard .zc-cost{padding:4px 8px}.zcard .zc-num{font-size:17px}.zcard .zc-coin{width:17px;height:17px}
+  #settings-panel,#profile-panel,#customization-panel,#care-event-panel,#level-up-panel{padding:calc(10px + var(--safe-top)) calc(10px + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(10px + var(--safe-left));overflow:auto}
+  #settings-box,.profile-card{width:100%;max-width:94vw;max-height:88vh}.profile-head{align-items:flex-start}.profile-bonuses{grid-template-columns:1fr}.profile-title{font-size:19px}
+  .customization-window{width:94vw;height:min(720px,90vh);border-radius:24px}.customization-window::before{height:82px}.customization-title{top:26px;left:65px;right:65px;font-size:19px}.customization-close{right:13px;top:16px;width:43px;height:43px}.customization-body{left:12px;right:12px;top:96px;bottom:12px;grid-template-rows:48px 1fr;gap:10px}.customization-tabs{gap:5px}.customization-tab{font-size:10px;border-radius:13px;padding:3px}.customization-catalog{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.customization-item{padding:7px 4px;border-radius:16px}.customization-item img{max-height:120px}.customization-item-name{font-size:11px}.customization-item-bonus{font-size:8px;min-height:38px}
+  .care-event-window{width:94vw;max-height:88vh;overflow:auto;padding:20px 14px 24px;border-radius:24px}.care-event-head{gap:9px;padding-right:34px}.care-event-head img{width:66px;height:66px}.care-event-title{font-size:21px}.care-event-subtitle{font-size:11px}.care-event-progress{margin:28px 18px 66px}.care-event-milestone-label{width:92px;font-size:9px}
+  .level-up-card{width:94vw;max-height:90vh;overflow:auto;padding:0 5px 18px}.level-up-banner{height:105px;margin-bottom:-13px}.level-up-title{font-size:21px}.level-up-subtitle{font-size:11px}.level-up-options{grid-template-columns:1fr;gap:9px;margin-top:11px}.level-up-option{display:grid;grid-template-columns:72px 1fr;grid-template-rows:auto auto;align-items:center;min-height:92px;padding:8px 12px;text-align:left}.level-up-option-icon{grid-row:1/3;width:66px;height:66px}.level-up-option-name{margin:0 25px 0 8px;font-size:14px}.level-up-option-desc{margin:3px 0 0 8px;min-height:0;font-size:10px}.level-up-ad{grid-column:2;margin:6px 0 0 8px;width:calc(100% - 8px)}.level-up-continue{margin-top:16px}
+  #emergency-deadline{transform:translate(-50%,-50%) scale(.78)}#emergency-deadline.show{transform:translate(-50%,-50%) scale(.86)}
+}
+
+/* Mobile movement control. The layout follows the cafe prototype, while the
+   glass, teal glow and white medical cross belong to Hospital's UI language. */
+#mobile-joystick{position:fixed;left:0;top:0;z-index:86;display:none;width:112px;height:112px;opacity:0;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none;filter:drop-shadow(0 6px 10px rgba(15,75,91,.18));transform:translate(-50%,-50%) scale(.72);transition:opacity .11s,transform .11s}
+body.touch-controls #mobile-joystick{display:block}body.touch-controls #mobile-joystick.active{opacity:.82;transform:translate(-50%,-50%) scale(1)}#mobile-joystick.suppressed{opacity:0;transform:translate(-50%,-50%) scale(.72);pointer-events:none}
+body.cinematic-mode #mobile-joystick,body:has(#settings-panel.open) #mobile-joystick,body:has(#profile-panel.open) #mobile-joystick,body:has(#customization-panel.open) #mobile-joystick,body:has(#care-event-panel.open) #mobile-joystick,body:has(#level-up-panel.show) #mobile-joystick{opacity:0;pointer-events:none}
+.mobile-joystick-base{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.38),rgba(188,236,242,.25) 48%,rgba(27,149,171,.48) 51%,rgba(12,104,128,.66) 57%,rgba(9,72,95,.72) 61%,rgba(255,255,255,.16) 64%,rgba(255,255,255,0) 72%);border:0;box-shadow:inset 0 3px 0 rgba(255,255,255,.55),inset 0 -7px 13px rgba(4,76,98,.28),0 7px 15px rgba(8,65,82,.32)}
+.mobile-joystick-knob{position:relative;width:46px;height:46px;border-radius:50%;pointer-events:none;background:rgba(10,167,190,.78);border:2px solid rgba(255,255,255,.9);box-shadow:0 4px 9px rgba(8,78,98,.25);will-change:transform}
+@media (orientation:portrait) and (pointer:coarse){#mobile-joystick{width:104px;height:104px}.mobile-joystick-knob{width:44px;height:44px}}
+@media (orientation:portrait) and (max-width:600px){
+  #customization-panel{padding:8px;align-items:center;overflow:hidden}
+  .customization-window{width:calc(100vw - 16px);max-width:calc(100vw - 16px);height:min(760px,92vh);max-height:92vh;border-radius:22px}
+  .customization-window::before{height:74px}
+  .customization-title{left:52px;right:52px;top:22px;font-size:18px}
+  .customization-close{right:10px;top:12px;width:40px;height:40px;border-radius:13px}
+  .customization-body{left:10px;right:10px;top:84px;bottom:10px;grid-template-rows:42px minmax(0,1fr);gap:8px;overflow:hidden}
+  .customization-tabs{gap:4px}
+  .customization-tab{font-size:9px;border-radius:11px;padding:2px;white-space:nowrap}
+  .customization-catalog{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;overflow-y:auto;overflow-x:hidden;padding:1px 1px 5px}
+  .customization-item{width:auto;min-width:0;padding:8px 5px;border-radius:15px}
+  .customization-item img{width:100%;max-width:100%;max-height:118px}
+  .customization-item-name{max-width:100%;font-size:10px}
+  .customization-item-bonus{max-width:100%;font-size:8px;min-height:30px;overflow-wrap:anywhere}
+}
+</style>
+<style>#settings-panel .s-close:active,#profile-panel .profile-close:active,#customization-panel .customization-close:active,#care-event-panel .care-event-close:active,#level-up-panel .level-up-continue:active,.panel-close-press{animation:panel-close-press .18s ease-out;transform:scale(.92)}@keyframes panel-close-press{50%{transform:scale(.86) rotate(-3deg)}100%{transform:scale(1)}}</style>
+</head><body>
+<div id="loading-screen" role="status" aria-live="polite">
+  <div class="loading-art" aria-hidden="true"></div>
+  <div class="loading-footer">
+    <div class="loading-label" data-i18n="loading">Loading</div>
+    <div class="loading-track" aria-hidden="true"><div class="loading-fill"></div></div>
+  </div>
+</div>
+<div id="orientation-lock" aria-live="polite" data-i18n="rotateDevice">Поверните телефон вертикально</div>
+<div id="mobile-joystick" aria-hidden="true"><div class="mobile-joystick-base"><div class="mobile-joystick-knob"></div></div></div>
+<div id="opening-cinematic" aria-hidden="true">
+  <div class="cinema-bar top"></div><div class="cinema-bar bottom"></div>
+  <div id="intro-copy"><div id="intro-title" data-i18n="intro.title">Caretopia: Hospital Tycoon</div><div id="intro-line" data-i18n="intro.start">Ваша история начинается здесь</div></div>
+  <div id="intro-skip"><span class="intro-skip-ring"></span><span data-i18n="intro.skip">Удерживайте, чтобы пропустить</span></div>
+</div>
+<div id="tutorial-objective">
+  <img class="tutorial-frame" src="Textures/ui/TaskNotificationFrame-v2.webp" alt="">
+  <img class="tutorial-icon" src="Textures/ui/TaskNotificationClipboard-v1.webp" alt="">
+  <div class="tutorial-ribbon" data-i18n="intro.newTask">Новое задание</div>
+  <div class="tutorial-card" data-i18n="tasks.roomA">Постройте кабинет терапевта</div>
+</div>
+
+<!-- HUD монеты -->
+<div id="zone-progs"></div>
+<div id="zone-cards"></div>
+<div id="speech-layer"></div>
+<div id="bakery-stock-alert"><img class="bsa-crate" src="Textures/ui/markers/BuffetEmptyMarker-v2.webp" alt=""><span class="bsa-distance"></span></div>
+
+<!-- Кнопка настроек -->
+<div id="btn-settings"><img src="Textures/ui/hud/SettingsButton-v1.webp" alt=""></div>
+
+<!-- Панель настроек -->
+<div id="settings-panel">
+  <div id="settings-box">
+    <h2 data-i18n="settings">Настройки</h2>
+    <div class="s-row">
+      <span class="s-label" data-i18n="music">Музыка</span>
+      <input class="s-slider" type="range" id="vol-music" min="0" max="100" value="60">
+    </div>
+    <div class="s-row">
+      <span class="s-label" data-i18n="sounds">Звуки</span>
+      <input class="s-slider" type="range" id="vol-sfx" min="0" max="100" value="80">
+    </div>
+    <div class="s-row language-row"><span class="s-label" data-i18n="language">Язык</span><button id="language-select" class="s-select" type="button" aria-haspopup="listbox" aria-expanded="false"><span class="s-select-value">English</span><span class="s-select-arrow">▼</span></button><div id="language-menu" class="language-menu" role="listbox"><button class="language-option" type="button" data-language="ru">Русский</button><button class="language-option" type="button" data-language="en">English</button><button class="language-option" type="button" data-language="es">Español</button><button class="language-option" type="button" data-language="pt">Português</button><button class="language-option" type="button" data-language="de">Deutsch</button><button class="language-option" type="button" data-language="fr">Français</button></div></div>
+    <button class="s-close" id="btn-settings-close" data-i18n="close">Закрыть</button>
+  </div>
+</div>
+
+<div id="hud-primary">
+  <button id="btn-profile">
+    <img class="hud-profile-avatar" src="Textures/ui/hud/PlayerAvatarMale-v1.webp" alt="">
+    <img class="hud-profile-frame" src="Textures/ui/hud/ProfileFrame-v2.webp?v=2" alt="">
+    <svg class="hud-profile-progress" viewBox="0 0 128 128" aria-hidden="true">
+      <circle class="profile-track" cx="64" cy="64" r="54"></circle>
+      <circle class="profile-fill" cx="64" cy="64" r="54" pathLength="1"></circle>
+    </svg>
+    <span class="hud-profile-level" id="hud-profile-level">1</span>
+  </button>
+  <div id="hud-coins">
+    <img class="hud-panel-art" src="Textures/ui/hud/CoinPanel-v2.webp?v=2" alt="">
+    <img class="hc-coin" src="Textures/ui/CoinIcon-v1.webp" alt="">
+    <div class="hc-num" id="coin-hud">50</div>
+  </div>
+  <div id="hud-tasks" class="no-task">
+    <button id="btn-tasks" type="button"><img class="hud-panel-art" src="Textures/ui/hud/TasksTab-v3.webp" alt=""><span data-i18n="tasksTitle">Задания</span><span class="task-chevron">⌃</span></button>
+    <div id="task-list-card">
+      <img class="hud-panel-art" src="Textures/ui/hud/TaskCard-v2.webp?v=2" alt="">
+      <div class="task-card-icon"><img src="Textures/ui/upgrade-icons/roomA.webp" alt=""></div>
+      <div id="task-list-text" data-i18n="tasks.roomA">Постройте кабинет терапевта</div>
+      <div class="task-card-progress">0 / 1</div>
+      <div id="task-card-reward"><span class="task-reward-label" data-i18n="reward">Награда</span><span class="task-reward-value"><img src="Textures/ui/CoinIcon-v1.webp" alt=""><span class="task-reward-amount">0</span></span></div>
+    </div>
+  </div>
+</div>
+<div id="emergency-deadline" aria-live="polite">
+  <div class="ed-marker"><img class="ed-marker-img" src="Textures/ui/markers/UrgentPatientMarker-v1.webp" alt=""><span class="ed-pointer"></span></div>
+  <div class="ed-time">30</div>
+  <div class="ed-distance"></div>
+</div>
+<div id="profile-panel"><div class="profile-card"><div class="profile-head"><img class="profile-avatar" src="Textures/ui/hud/PlayerAvatarMale-v1.webp" alt=""><div><div class="profile-title" data-i18n="profile">Профиль игрока</div><div class="profile-level"><span data-i18n="level">Уровень</span> <span id="profile-level">1</span></div><div class="profile-xp"><span data-i18n="next">До следующего уровня:</span> <span id="profile-xp">0 / 10</span></div><div class="profile-xpbar"><div class="profile-xpfill" id="profile-xpfill"></div></div></div></div><div class="profile-section" data-i18n="abilities">СПОСОБНОСТИ И БОНУСЫ</div><div class="profile-bonuses" id="profile-bonuses"></div><button class="profile-close" id="profile-close" data-i18n="close">Закрыть</button></div></div>
+
+<div id="customization-panel" aria-hidden="true">
+  <div class="customization-window">
+    <div class="customization-title" data-i18n="customization">Кастомизация</div>
+    <button class="customization-close" type="button" aria-label="Закрыть" data-i18n-aria="close">×</button>
+    <div class="customization-body">
+      <nav class="customization-tabs">
+        <button class="customization-tab active" type="button" data-category="movement" data-i18n="movement">Передвижение</button>
+        <button class="customization-tab" type="button" data-category="aura" data-i18n="effects">Эффекты</button>
+        <button class="customization-tab" type="button" data-category="companion" data-i18n="helpers">Помощники</button>
+      </nav>
+      <section class="customization-catalog"></section>
+    </div>
+  </div>
+</div>
+
+<div id="care-event-panel" aria-hidden="true"><div class="care-event-window">
+  <button class="care-event-close" type="button" aria-label="Закрыть" data-i18n-aria="close">×</button>
+  <div class="care-event-head"><img src="Textures/ui/events/CareRushEvent-v1.webp" alt=""><div><div class="care-event-title" data-i18n="careHour">Час заботы</div><div class="care-event-subtitle" data-i18n="careHourDesc">Завершайте лечение пациентов в любых кабинетах</div><div class="care-event-clock">04:00:00</div></div></div>
+  <div class="care-event-progress"><div class="care-event-progress-fill"></div><div class="care-event-milestones">
+    <div class="care-event-milestone" data-goal="10"><img src="Textures/ui/CoinIcon-v1.webp" alt=""><span class="care-event-milestone-label">10 лечений<br>30 монет</span></div>
+    <div class="care-event-milestone" data-goal="30"><img src="Textures/ui/customization/icons/care-hearts.webp" alt=""><span class="care-event-milestone-label">30 лечений<br>Сердечки</span></div>
+    <div class="care-event-milestone" data-goal="50"><img src="Textures/ui/CoinIcon-v1.webp" alt=""><span class="care-event-milestone-label">50 лечений<br>50 монет</span></div>
+  </div></div><div class="care-event-count">0 / 50 лечений</div>
+</div></div>
+
+<div id="level-up-panel" aria-hidden="true">
+  <div class="level-up-card">
+    <div class="level-up-banner"><div class="level-up-title" data-i18n="newLevel">Новый уровень</div></div>
+    <div class="level-up-subtitle" data-i18n="chooseUpgrade">Выберите одно улучшение</div>
+    <div class="level-up-options"></div>
+    <button class="level-up-continue" type="button" data-i18n="continue">Нажмите, чтобы продолжить</button>
+  </div>
+</div>
+
+<div id="daily-reward" role="dialog" aria-modal="true" aria-hidden="true"><div class="daily-card"><div class="daily-title" data-i18n="dailyTitle">Ежедневная награда</div><div class="daily-sub" data-i18n="dailySubtitle">Заходите каждый день — награды становятся лучше!</div><div id="daily-grid" class="daily-grid"></div><div class="daily-claim-hint" data-i18n="dailyClaimHint">Нажмите на сегодняшнюю награду</div></div></div>
+<button id="coin-case-hint" class="coin-case-hint" type="button" data-i18n="free">БЕСПЛАТНО</button>
+<div id="coin-case-reward" class="coin-case-reward"><img src="Textures/ui/CoinIcon-v1.webp" alt=""><span>+5</span></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="desktop-ui.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+<script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+<script>window.HOSPITAL_PLATFORM='vk';</script>
+<script src="platform.js?v=13"></script>
+<script src="audio.js?v=13"></script>
+<script src="i18n.js?v=4"></script>
+<script src="loading-screen.js?v=1"></script>
+<script src="hospital-lift.js?v=164"></script>
+<script src="vendor/meshopt_decoder.js"></script>
+<script>
+(async()=>{
+  try{await window.HospitalPlatform?.init?.();}catch(error){console.warn('Platform preload failed; starting with local data.',error);}
+  try{await window.hospitalPreloadPromise;}catch(error){console.warn('Asset preload failed; continuing with runtime loading.',error);}
+  const script=document.createElement('script');
+  script.src='main.js?v=rooms-501';
+  document.body.appendChild(script);
+})();
+</script>
+<script>
+(function(){
+  const panel  = document.getElementById('settings-panel');
+  const btnOpen  = document.getElementById('btn-settings');
+  const btnClose = document.getElementById('btn-settings-close');
+  const language = document.getElementById('language-select');
+  const languageMenu = document.getElementById('language-menu');
+  const languageValue = language.querySelector('.s-select-value');
+  const languageNames={ru:'Русский',en:'English',es:'Español',pt:'Português',de:'Deutsch',fr:'Français'};
+  const sliders  = {music:document.getElementById('vol-music'),sfx:document.getElementById('vol-sfx')};
+
+  // load saved values
+  try {
+    const saved = JSON.parse(window.HospitalPlatform?.getStorage?.('hospitalSettings') || window.localStorage?.getItem?.('hospitalSettings') || '{}');
+    if (saved.music  != null) sliders.music.value  = saved.music;
+    if (saved.sfx    != null) sliders.sfx.value    = saved.sfx;
+  } catch(e) {}
+
+  function saveSettings() {
+    try {
+      const value=JSON.stringify({
+        music:  +sliders.music.value,
+        sfx:    +sliders.sfx.value,
+      });
+      if(window.HospitalPlatform?.kind!=='youtube')try{window.localStorage?.setItem?.('hospitalSettings',value);}catch(error){console.warn('[Save] Local settings write failed',error);}
+      window.HospitalPlatform?.saveStorage?.('hospitalSettings',value)?.catch?.(error=>console.warn('[Save] Platform settings write failed',error));
+    } catch(error) {console.warn('[Save] Settings serialization failed',error);}
+  }
+
+  function applyVolumes() {
+    const music  = +sliders.music.value  / 100;
+    const sfx    = +sliders.sfx.value    / 100;
+    // expose globals for main.js audio system when it's ready
+    window._volMaster = 1;
+    window._volMusic  = music;
+    window._volSfx    = sfx;
+  }
+
+  Object.values(sliders).forEach(s => {
+    s.addEventListener('input', () => { applyVolumes(); saveSettings(); });
+  });
+  let selectedLanguage=window.getLanguage?.()||'en';
+  const closeLanguageMenu=()=>{languageMenu.classList.remove('open');language.setAttribute('aria-expanded','false');};
+  const renderLanguage=code=>{selectedLanguage=languageNames[code]?code:'en';languageValue.textContent=languageNames[selectedLanguage];languageMenu.querySelectorAll('.language-option').forEach(option=>option.classList.toggle('active',option.dataset.language===selectedLanguage));};
+  renderLanguage(selectedLanguage);
+  language.addEventListener('click',event=>{event.stopPropagation();const open=!languageMenu.classList.contains('open');languageMenu.classList.toggle('open',open);language.setAttribute('aria-expanded',String(open));});
+  languageMenu.addEventListener('click',event=>{const option=event.target.closest('.language-option');if(!option)return;renderLanguage(option.dataset.language);closeLanguageMenu();window.applyLanguage?.(selectedLanguage);});
+  document.addEventListener('pointerdown',event=>{if(!event.target.closest('.language-row'))closeLanguageMenu();});
+
+  btnOpen.addEventListener('click',  () => panel.classList.add('open'));
+  btnClose.addEventListener('click', () => {closeLanguageMenu();panel.classList.remove('open');});
+  panel.addEventListener('click', e => { if (e.target === panel) panel.classList.remove('open'); });
+
+  applyVolumes();
+  window.applyLanguage?.(selectedLanguage);
+})();
+
+// Mouse and touch drag the contents directly; this keeps the list usable on
+// phones and in desktop Playables without exposing a system scrollbar.
+(function(){
+  document.querySelectorAll('.profile-card,.care-event-window,.level-up-card,.customization-catalog').forEach(scroller=>{
+    let drag=null,suppressClickUntil=0;
+    scroller.addEventListener('pointerdown',event=>{
+      if(!event.isPrimary||event.button>0||event.target.closest('button,input,a,select'))return;
+      drag={id:event.pointerId,y:event.clientY,scrollTop:scroller.scrollTop,moved:false};
+      scroller.setPointerCapture?.(event.pointerId);
+    });
+    scroller.addEventListener('pointermove',event=>{
+      if(!drag||event.pointerId!==drag.id)return;
+      const delta=event.clientY-drag.y;
+      if(!drag.moved&&Math.abs(delta)<5)return;
+      drag.moved=true;suppressClickUntil=performance.now()+250;scroller.classList.add('drag-scrolling');
+      scroller.scrollTop=drag.scrollTop-delta;event.preventDefault();
+    });
+    const finish=event=>{if(!drag||event.pointerId!==drag.id)return;drag=null;scroller.classList.remove('drag-scrolling');};
+    scroller.addEventListener('pointerup',finish);
+    scroller.addEventListener('pointercancel',finish);
+    scroller.addEventListener('lostpointercapture',()=>{drag=null;scroller.classList.remove('drag-scrolling');});
+    scroller.addEventListener('click',event=>{if(performance.now()>suppressClickUntil)return;suppressClickUntil=0;event.preventDefault();event.stopPropagation();},true);
+  });
+})();
+
+(function(){
+  const panel=document.getElementById('profile-panel');
+  const open=()=>{ window.renderHospitalProfile?.(); panel.classList.add('open'); };
+  const close=()=>panel.classList.remove('open');
+  window.renderHospitalProfile=()=>{
+    const profile=window.hospitalProfile, bonuses=window.PROFILE_BONUSES;
+    if(!profile||!bonuses)return;
+    document.getElementById('profile-level').textContent=profile.level;
+    document.getElementById('hud-profile-level').textContent=profile.level;
+    const need=window.profileNeed();
+    document.getElementById('profile-xp').textContent=`${profile.xp} / ${need}`;
+    document.getElementById('profile-xpfill').style.width=Math.min(100,profile.xp/need*100)+'%';
+    const profileButton=document.getElementById('btn-profile'),profileProgress=Math.min(1,profile.xp/need);
+    profileButton.style.setProperty('--profile-progress',profileProgress);
+    profileButton.classList.toggle('has-profile-progress',profileProgress>0);
+    const list=document.getElementById('profile-bonuses'); list.innerHTML='';
+    bonuses.forEach(item=>{
+      const level=profile.bonuses[item.id]||0;
+      const row=document.createElement('div'); row.className='profile-bonus'+(level?'':' off');
+      row.innerHTML=`<div class="profile-bonus-top"><img class="profile-bonus-icon" src="${item.icon}" alt=""><span>${window.t?.(item.nameKey,item.id)||item.id}</span></div><div class="profile-bonus-desc">${window.t?.('levelShort','Lv.')} ${level}/${item.max} · ${item.text(level)}</div>`;
+      list.appendChild(row);
+    });
+  };
+  document.getElementById('btn-profile').addEventListener('click',open);
+  document.getElementById('profile-close').addEventListener('click',close);
+  panel.addEventListener('click',e=>{if(e.target===panel)close();});
+  window.renderHospitalProfile();
+})();
+
+(function(){
+  const panel=document.getElementById('level-up-panel'),optionsEl=panel.querySelector('.level-up-options'),continueButton=panel.querySelector('.level-up-continue');
+  let queuedChoices=Math.max(0,Number(window.hospitalProfile?.pendingChoices)||0),picked=false;
+  const rewarded=(grant)=>{
+    if(typeof window.showHospitalRewardedAd==='function'){window.showHospitalRewardedAd(grant);return;}
+    const sdk=window.ysdk||window.YaGamesSDK;
+    if(sdk?.adv?.showRewardedVideo){sdk.adv.showRewardedVideo({callbacks:{onRewarded:grant,onError:()=>{},onClose:()=>{}}});return;}
+    // Test build has no ad SDK yet: grant the advertised choice immediately.
+    grant();
+  };
+  function showNextChoice(){
+    if(queuedChoices<=0){panel.classList.remove('show');panel.setAttribute('aria-hidden','true');return;}
+    const available=(window.PROFILE_BONUSES||[]).filter(item=>(window.hospitalProfile.bonuses[item.id]||0)<item.max);
+    if(!available.length){queuedChoices=0;panel.classList.remove('show');return;}
+    picked=false;continueButton.classList.remove('ready');available.sort(()=>Math.random()-.5);const choices=available.slice(0,3);optionsEl.replaceChildren();
+    choices.forEach(item=>{
+      const level=window.hospitalProfile.bonuses[item.id]||0,button=document.createElement('button');
+      button.className='level-up-option';button.type='button';
+      button.innerHTML=`<span class="level-up-option-level">${window.t?.('levelShort','Lv.')} ${level+1}</span><img class="level-up-option-icon" src="${item.icon}" alt=""><span class="level-up-option-name">${window.t?.(item.nameKey,item.id)||item.id}</span><span class="level-up-option-desc">${item.text(level+1)}</span>`;
+      const grant=()=>{if(button.classList.contains('chosen')||!window.upgradeHospitalBonus(item.id))return;button.classList.remove('ad-available');button.classList.add('chosen');button.querySelector('.level-up-ad')?.remove();button.querySelector('.level-up-option-desc').textContent=window.t?.('chosen','Chosen')||'Chosen';window.playSound?.('upgrade');};
+      button.addEventListener('click',()=>{
+        if(picked||button.classList.contains('chosen'))return;picked=true;grant();continueButton.classList.add('ready');
+        if(window.HospitalPlatform?.adsEnabled!==false)[...optionsEl.children].filter(other=>other!==button).forEach(other=>{other.classList.add('ad-available');const ad=document.createElement('button');ad.type='button';ad.className='level-up-ad';ad.textContent=`▶ ${window.t?.('freeAd','FREE')||'FREE'}`;ad.addEventListener('click',event=>{event.stopPropagation();rewarded(()=>other._grant?.());});other.appendChild(ad);});
+      });
+      button._grant=grant;
+      optionsEl.appendChild(button);
+    });
+    panel.classList.add('show');panel.setAttribute('aria-hidden','false');window.playLevelUpSound?.();
+  }
+  window.queueLevelUpChoices=(count=1)=>{queuedChoices+=count;showNextChoice();};
+  window.syncHospitalLevelChoices=()=>{queuedChoices=0;panel.classList.remove('show');panel.setAttribute('aria-hidden','true');};
+  continueButton.addEventListener('click',()=>{if(!picked)return;const advance=()=>{queuedChoices=Math.max(0,queuedChoices-1);window.consumeHospitalLevelChoice?.();panel.classList.remove('show');panel.setAttribute('aria-hidden','true');setTimeout(showNextChoice,260);};if(['y8','android'].includes(window.HospitalPlatform?.kind)&&typeof window.showHospitalInterstitial==='function')window.showHospitalInterstitial(advance,'hospital_level_continue');else advance();});
+  if(queuedChoices>0)setTimeout(showNextChoice,350);
+})();
+
+(function(){
+  const tasks=document.getElementById('hud-tasks');
+  document.getElementById('btn-tasks').addEventListener('click',()=>{if(!tasks.classList.contains('no-task'))tasks.classList.toggle('collapsed');});
+})();
+
+(function setupCustomizationScene(){
+  const tasks=document.getElementById('hud-tasks');
+  const actions=document.createElement('div');actions.className='hud-secondary-actions';tasks.appendChild(actions);
+  const launcher=document.createElement('button');
+  launcher.id='btn-customization';launcher.type='button';
+  launcher.innerHTML=`<img class="customization-button-icon" src="Textures/ui/customization/icons/roller-skates.webp" alt=""><span class="customization-button-label" data-i18n="customization">${window.t?.('customization','Customization') || 'Customization'}</span>`;
+  actions.appendChild(launcher);
+  window.syncHospitalCustomizationButton=()=>{launcher.hidden=!window.isHospitalCustomizationUnlocked?.();};
+  window.syncHospitalCustomizationButton();
+  const panel=document.getElementById('customization-panel');
+  const catalog=panel.querySelector('.customization-catalog');
+  const tabs=[...panel.querySelectorAll('.customization-tab')];
+  let activeCategory='movement';
+  const open=()=>{render();panel.classList.add('open');panel.setAttribute('aria-hidden','false');};
+  const close=()=>{panel.classList.remove('open');panel.setAttribute('aria-hidden','true');};
+  function render(){
+    const defs=window.COSMETIC_DEFS||[];
+    catalog.replaceChildren();
+    tabs.forEach(tab=>tab.classList.toggle('active',tab.dataset.category===activeCategory));
+    defs.filter(item=>item.category===activeCategory).forEach(item=>{
+      const unlocked=window.unlockedCosmetics?.has(item.id);
+      const button=document.createElement('button');button.type='button';
+      button.className='customization-item'+(window.equippedCosmetics?.[item.category]===item.id?' active':'')+(unlocked?'':' locked');
+      const localizedName=window.t?.(`cosmetics.${item.id}`,item.name)||item.name;
+      const sourceKey={task:'customizationSourceTask',daily:'customizationSourceDaily',event:'customizationSourceEvent'}[item.source]||'customizationSourceTask';
+      const sourceText=window.t?.(sourceKey,'Complete the required task to unlock')||'';
+      button.innerHTML=`<img src="${item.uiIcon}" alt=""><span class="customization-item-name">${localizedName}</span><span class="customization-item-bonus">${window.tCosmeticBonus?.(item.id)||item.bonus}</span>${unlocked?'':`<span class="customization-item-source">${sourceText}</span><span class="customization-item-lock" aria-hidden="true"></span>`}`;
+      if(unlocked)button.addEventListener('click',()=>{window.equipHospitalCosmetic?.(item.id);render();});
+      catalog.appendChild(button);
+    });
+  }
+  window.renderHospitalCustomization=render;
+  launcher.addEventListener('click',open);
+  tabs.forEach(tab=>tab.addEventListener('click',()=>{activeCategory=tab.dataset.category;render();}));
+  panel.querySelector('.customization-close').addEventListener('click',close);
+  panel.addEventListener('click',event=>{if(event.target===panel)close();});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&panel.classList.contains('open'))close();});
+  window.hudSecondaryActions=actions;
+})();
+
+(function setupCareRushEventUi(){
+  const button=document.createElement('button');button.id='btn-care-event';button.type='button';
+  button.innerHTML='<img src="Textures/ui/events/CareRushEvent-v1.webp" alt=""><span class="care-event-time">04:00:00</span>';
+  (window.hudSecondaryActions||document.getElementById('hud-tasks')).appendChild(button);
+  const panel=document.getElementById('care-event-panel'),clock=panel.querySelector('.care-event-clock'),buttonClock=button.querySelector('.care-event-time'),fill=panel.querySelector('.care-event-progress-fill'),count=panel.querySelector('.care-event-count'),milestones=[...panel.querySelectorAll('.care-event-milestone')];
+  const format=ms=>{const seconds=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;};
+  function render(){const state=window.careRushEventState;if(!state)return;button.classList.toggle('show',state.active);const left=state.active?state.endsAt-Date.now():0,time=format(left);clock.textContent=time;buttonClock.textContent=time;fill.style.width=`${Math.min(100,state.progress/50*100)}%`;count.textContent=`${state.progress} / 50 ${window.t?.('treatments','treatments')}`;milestones.forEach(el=>{const goal=Number(el.dataset.goal),label=el.querySelector('.care-event-milestone-label');el.classList.toggle('done',state.progress>=goal);if(label){const reward=goal===10?window.tf?.('coinsCount',{count:30},'30 coins'):goal===30?window.t?.('cosmetics.hearts','Hearts'):window.tf?.('coinsCount',{count:50},'50 coins');label.innerHTML=`${window.tf?.('treatmentsCount',{count:goal},`${goal} treatments`)}<br>${reward}`;}});if(state.active&&left<=0)window.expireCareRushEvent?.();}
+  window.renderCareRushEvent=render;
+  window.addEventListener('hospital-language-changed',render);
+  button.addEventListener('click',()=>{render();panel.classList.add('open');panel.setAttribute('aria-hidden','false');});
+  const close=()=>{panel.classList.remove('open');panel.setAttribute('aria-hidden','true');};panel.querySelector('.care-event-close').addEventListener('click',close);panel.addEventListener('click',event=>{if(event.target===panel)close();});
+  setInterval(render,1000);render();
+})();
+
+// Keep the page behaving like a game rather than a document: no native text
+// selection, image dragging, context menus or editable text fields.
+(function lockBrowserDocumentInteractions(){
+  document.querySelectorAll('img').forEach(image=>image.draggable=false);
+  document.addEventListener('contextmenu',event=>event.preventDefault(),{capture:true});
+  document.addEventListener('dragstart',event=>event.preventDefault(),{capture:true});
+  document.addEventListener('selectstart',event=>event.preventDefault(),{capture:true});
+  document.addEventListener('beforeinput',event=>{
+    const target=event.target;
+    if(target?.matches?.('input:not([type="range"]),textarea,[contenteditable="true"]'))event.preventDefault();
+  },{capture:true});
+})();
+</script>
+<script>document.addEventListener('click',event=>{const close=event.target.closest?.('#settings-panel .s-close,#profile-panel .profile-close,#customization-panel .customization-close,#care-event-panel .care-event-close,#level-up-panel .level-up-continue');if(close){window.playSound?.('ui');close.classList.remove('panel-close-press');void close.offsetWidth;close.classList.add('panel-close-press')}if(event.target.matches?.('#settings-panel,#profile-panel,#customization-panel,#care-event-panel,#level-up-panel,#daily-reward'))window.playSound?.('ui')},{capture:true});</script>
+</body></html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
